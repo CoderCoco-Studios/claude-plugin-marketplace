@@ -99,18 +99,32 @@ export class TemplateDiscovery {
       ok: false as const,
       error: `gh api ${what} failed: ${GitHubCli.firstLine(r.stderr) || `exit ${r.code}`}`,
     });
-    const [dir, ...legacy] = await Promise.all([
+    const [first, ...legacy] = await Promise.all([
       this.gh.contents(repo, '.github/ISSUE_TEMPLATE'),
       ...LEGACY_PATHS.map((p) => this.gh.contents(repo, p, '.path')),
     ]);
 
     const templates: Template[] = [];
+    let dir = first;
+    let dirPath = '.github/ISSUE_TEMPLATE';
+    if (dir.code !== 0 && GitHubCli.isNotFound(dir)) {
+      // The contents API is case-sensitive; find a differently cased folder (`.github/issue_template`).
+      const gh = await this.gh.contents(repo, '.github');
+      if (gh.code !== 0 && !GitHubCli.isNotFound(gh)) return fail(`repos/${repo}/contents/.github`, gh);
+      const alt = gh.code === 0 ? TemplateDiscovery.templateDirIn(gh.stdout) : null;
+      if (alt) {
+        dirPath = alt;
+        const r = await this.gh.contents(repo, alt);
+        if (r.code !== 0) return fail(`repos/${repo}/contents/${alt}`, r);
+        dir = r;
+      }
+    }
     if (dir.code === 0) {
       let entries: unknown;
       try {
         entries = JSON.parse(dir.stdout);
       } catch {
-        return { ok: false, error: `could not parse gh api output for ${repo}/.github/ISSUE_TEMPLATE` };
+        return { ok: false, error: `could not parse gh api output for ${repo}/${dirPath}` };
       }
       if (Array.isArray(entries)) {
         for (const e of entries as { type?: string; path?: string }[]) {
@@ -130,6 +144,18 @@ export class TemplateDiscovery {
       if (r.code !== 0) return fail(`repos/${repo}`, r);
     }
     return { ok: true, templates };
+  }
+
+  /** Path of an `issue_template` folder (any case) in a `.github` contents listing, else null. */
+  static templateDirIn(listing: string): string | null {
+    try {
+      const entries = JSON.parse(listing) as { type?: string; name?: string; path?: string }[];
+      if (!Array.isArray(entries)) return null;
+      const hit = entries.find((e) => e.type === 'dir' && e.name?.toLowerCase() === 'issue_template');
+      return hit?.path ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** Toplevel of the checkout at cwd if its GitHub remotes include `repo`, else null. */

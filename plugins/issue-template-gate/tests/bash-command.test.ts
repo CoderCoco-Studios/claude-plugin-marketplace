@@ -54,13 +54,59 @@ test('parseGhApi / effectiveMethod / repoFlag / BashCommand.ghRepoEnv', () => {
 
 test('findReads: read verbs, cd tracking, ls/find ignored', () => {
   const r = findReads('cat .github/ISSUE_TEMPLATE/bug.yml && cd sub && head -n 5 a.md; ls .github/ISSUE_TEMPLATE; find . -name x', '/w');
-  // Non-path args (like `5`) are kept here and filtered later when resolved against the checkout.
+  // head/tail carry their line limit (checked against the file later); `-n 5` is not a file.
   expect(r.files).toEqual([
     { cwd: '/w', arg: '.github/ISSUE_TEMPLATE/bug.yml' },
-    { cwd: '/w/sub', arg: '5' },
-    { cwd: '/w/sub', arg: 'a.md' },
+    { cwd: '/w/sub', arg: 'a.md', maxLines: 5 },
   ]);
-  expect(findReads("sed -n '1,5p' x.yml", '/w').files.map((f) => f.arg)).toEqual(['1,5p', 'x.yml']);
+  expect(findReads('sed s/a/b/ x.yml', '/w').files.map((f) => f.arg)).toEqual(['s/a/b/', 'x.yml']);
+});
+
+test('findReads: partial or discarded output is not a read', () => {
+  const files = (cmd: string) => findReads(cmd, '/w').files;
+  expect(files('head x.yml')).toEqual([{ cwd: '/w', arg: 'x.yml', maxLines: 10 }]);
+  expect(files('tail -1 x.yml')[0].maxLines).toBe(1);
+  expect(files('tail -n +1 x.yml')[0].maxLines).toBe(Infinity);
+  expect(files('tail -n +3 x.yml')[0].maxLines).toBe(0);
+  expect(files('head -c 20 x.yml')[0].maxLines).toBe(0);
+  expect(files("sed -n '1,5p' x.yml")).toEqual([]);
+  expect(files('sed 5q x.yml')).toEqual([]);
+  expect(files('cat x.yml >/dev/null')).toEqual([]);
+  expect(files('cat x.yml &> /dev/null')).toEqual([]);
+  expect(files('cat x.yml 2>/dev/null')).toHaveLength(1);
+  const remote = (cmd: string) => findReads(cmd, '/w').remote;
+  expect(remote('gh api repos/o/r/contents/.github/ISSUE_TEMPLATE/bug.yml --jq .sha')).toEqual([]);
+  expect(remote('gh api repos/o/r/contents/.github/ISSUE_TEMPLATE/bug.yml -q .name')).toEqual([]);
+  expect(remote('gh api repos/o/r/contents/.github/ISSUE_TEMPLATE/bug.yml --jq .content')).toHaveLength(1);
+});
+
+test('issue creates behind shell wrappers, bash -c and eval are found', () => {
+  for (const cmd of [
+    "bash -c 'gh issue create -R o/r --title t'",
+    "sh -lc 'gh issue create -R o/r'",
+    'eval "gh issue create -R o/r"',
+    'timeout 30 gh issue create -R o/r',
+    'timeout -s KILL 30 gh issue create -R o/r',
+    'xargs -I {} gh issue create -R o/r --title {}',
+    'nice -n 5 gh issue create -R o/r',
+    'sudo -u x gh issue create -R o/r',
+    'stdbuf -o L gh issue create -R o/r',
+  ]) {
+    expect(findIssueCreates(cmd)).toMatchObject([{ via: 'gh-issue-create', repo: 'o/r' }]);
+  }
+  expect(findIssueCreates("bash -c 'echo hi'")).toEqual([]);
+  expect(findIssueCreates('bash script.sh -c x')).toEqual([]);
+});
+
+test('substitutions see the cd and GH_REPO in effect where they run; cd ~ expands', () => {
+  const [c] = new BashCommand('cd ../B && echo "$(gh issue create --title t)"').issueCreates('/w/A');
+  expect(c.cwd).toBe('/w/A/../B');
+  const [d] = new BashCommand('export GH_REPO=o/r; echo "$(gh issue create)"').issueCreates('/w');
+  expect(d.ghRepo).toBe('o/r');
+  const home = process.env.HOME ?? '';
+  expect(new BashCommand('cd ~/proj && gh issue create').issueCreates('/w')[0].cwd).toBe(`${home}/proj`);
+  expect(new BashCommand('cd && gh issue create').issueCreates('/w')[0].cwd).toBe(home);
+  expect(new BashCommand('gh issue create').issueCreates('/w', 'o/env')[0].repo).toBe('o/env');
 });
 
 test('findReads: gh api contents GET counts; POST/PUT does not', () => {

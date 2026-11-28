@@ -4,6 +4,7 @@
 
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { tokenize } from './lib/shell-tokenizer.ts';
 
 export const PLUGIN_NAME = 'issue-template-gate';
 
@@ -91,6 +92,30 @@ export class StateGuard {
     if (cmd.includes('plugins/data') && /(^|[\s;&|(])cd\s/.test(cmd)) return guardReason('Bash', 'changes into the plugins data directory');
     for (const dir of [...this.dirs, join(this.pluginsData, PLUGIN_NAME)]) {
       for (const s of this.spellings(dir)) if (cmd.includes(s)) return guardReason('Bash', `mentions ${s}`);
+    }
+    return this.relativeReach(cmd, cwd);
+  }
+
+  /**
+   * Relative paths that reach the state from the hook's cwd or from a directory the command `cd`s
+   * into (`cd ~/.claude/plugins && echo … >> data/issue-template-gate-x/…`). Every word, redirection
+   * targets included, is resolved against each directory the command can be in.
+   */
+  private relativeReach(cmd: string, cwd: string): string | null {
+    let dir = resolve(cwd || '/');
+    const dirs = [dir];
+    for (const words of tokenize(cmd)) {
+      if (words[0] !== 'cd') continue;
+      dir = this.expand(words.slice(1).find((a) => !a.startsWith('-')) ?? '~', dir);
+      if (this.isProtected(dir)) return guardReason('Bash', `changes into ${dir}`);
+      dirs.push(dir);
+    }
+    const words = cmd.split(/[\s;&|<>()'"`=]+/).filter((w) => w && !w.startsWith('-'));
+    for (const d of new Set(dirs)) {
+      for (const w of words) {
+        const abs = this.expand(w, d);
+        if (this.isProtected(abs)) return guardReason('Bash', `reaches ${abs}`);
+      }
     }
     return null;
   }

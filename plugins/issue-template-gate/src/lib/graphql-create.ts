@@ -17,6 +17,24 @@ function readText(cwd: string, file: string | null): string | null {
   }
 }
 
+const ID_KEY = /^(?:.*\[)?(repositoryId|repoId)\]?$/;
+
+/**
+ * A repositoryId anywhere in the variables: under any variable name and nesting depth
+ * (`{i: {repositoryId}}`), or as gh's bracketed field key (`-F 'input[repositoryId]=R_x'`).
+ */
+function findRepositoryId(v: unknown, depth = 0): string | undefined {
+  if (!v || typeof v !== 'object' || depth > 5) return undefined;
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    if (ID_KEY.test(k) && str(val)) return str(val);
+  }
+  for (const val of Object.values(v as Record<string, unknown>)) {
+    const hit = findRepositoryId(val, depth + 1);
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
 /**
  * Is a `gh api graphql` call a createIssue mutation, and what repo hints does it carry?
  * Query text comes from -f/-F query=..., -F query=@file, or --input JSON; when none of those is
@@ -41,9 +59,10 @@ export function graphqlCreate(g: GraphqlCall, cwd: string): IssueCreate | null {
   const text = texts.length ? texts.join('\n') : g.commandText;
   if (!/\bcreateIssue\b/.test(text)) return null;
 
-  const nested = vars.input && typeof vars.input === 'object' ? (vars.input as Record<string, unknown>) : {};
   const repositoryId =
-    str(vars.repositoryId) ?? str(nested.repositoryId) ?? str(vars.repoId) ?? text.match(/repositoryId\s*:\s*\\?"([^"\\]+)\\?"/)?.[1];
+    findRepositoryId(vars) ??
+    // Inline GraphQL (`repositoryId: "R_x"`) or a JSON body (`"repositoryId": "R_x"`), possibly escaped.
+    text.match(/repositoryId\\?"?\s*:\s*\\?"([^"\\]+)\\?"/)?.[1];
   if (repositoryId) return { via: 'gh-graphql', repo: null, repositoryId };
   const owner = str(vars.owner);
   const name = str(vars.name) ?? str(vars.repo) ?? str(vars.repository);

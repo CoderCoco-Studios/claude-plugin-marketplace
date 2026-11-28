@@ -110,7 +110,8 @@ export class HookApp {
       if (mayTouchState && (phase === 'guard' || (phase === 'parse' && !mayBeCreate))) {
         return HookApp.guardOutput(guardReason('tool', `the guard could not check this call: ${msg}`));
       }
-      if (phase === 'guard' || !mayBeCreate) return '';
+      // A guard crash must not skip the template gate: a possible create still fails closed.
+      if (!mayBeCreate) return '';
       return HookApp.preToolUseOutput(deny(`Issue-template-gate crashed while checking this command, so it was blocked (fail closed).\nError: ${msg}`, null));
     }
   }

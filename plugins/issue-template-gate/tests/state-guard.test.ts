@@ -74,6 +74,33 @@ test('Bash mentioning the absolute state dir, or running inside it → deny', as
   expectGuardDeny((await decide(call('Bash', { command: 'cat sessions/s.jsonl' }, DATA))).out);
 });
 
+test('relative paths after cd, or from the hook cwd, that reach the state → deny', async () => {
+  const plugins = `${HOME}/.claude/plugins`;
+  const forge = `echo '{"t":"override"}' >> data/issue-template-gate-market/sessions/s.jsonl`;
+  expectGuardDeny((await decide(call('Bash', { command: `cd ${plugins} && ${forge}` }))).out);
+  expectGuardDeny((await decide(call('Bash', { command: `cd ~/.claude/plugins && ${forge}` }))).out);
+  expectGuardDeny((await decide(call('Bash', { command: forge }, plugins))).out);
+  expectGuardDeny((await decide(call('Bash', { command: `cd ${tmpdir()} && cat issue-template-gate/sessions/s.jsonl` }))).out);
+  expectGuardDeny((await decide(call('Bash', { command: `cat ${plugins}/./data/issue-template-gate-market/x` }))).out);
+  // The plugin's own source tree is not the state.
+  expect((await decide(call('Bash', { command: 'cd plugins/issue-template-gate && bun test' }, '/repo'))).out).toBeNull();
+});
+
+test('guard crash on a possible issue create still fails closed through the gate', async () => {
+  const orig = StateGuard.prototype.check;
+  StateGuard.prototype.check = () => {
+    throw new Error('boom');
+  };
+  try {
+    const o = (await decide(call('Bash', { command: 'gh issue create -R o/r --title x' }))).out;
+    expect(o?.permissionDecision).toBe('deny');
+    expect(o?.permissionDecisionReason).toContain('boom');
+    expect(o?.permissionDecisionReason).toContain(overrideHint(null));
+  } finally {
+    StateGuard.prototype.check = orig;
+  }
+});
+
 test('a normal Write elsewhere and git status pass with no output and no subprocesses', async () => {
   for (const raw of [call('Write', { file_path: '/proj/sub/notes.md', content: 'x' }), call('Bash', { command: 'git status' })]) {
     const { out, calls } = await decide(raw);

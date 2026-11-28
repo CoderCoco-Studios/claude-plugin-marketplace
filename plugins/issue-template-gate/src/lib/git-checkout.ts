@@ -1,7 +1,8 @@
 // GitCheckout: the git checkout containing a directory — its toplevel, its GitHub remotes,
 // repo-relative paths, and its default repo.
 
-import { relative } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, join, relative } from 'node:path';
 import type { GitHubCli } from './github-cli.ts';
 import { parseGithubRemote } from './repo-name.ts';
 import type { Run } from './run.ts';
@@ -43,7 +44,15 @@ export class GitCheckout {
   async relativePath(file: string): Promise<{ top: string; rel: string } | null> {
     const top = await this.toplevel();
     if (!top) return null;
-    const rel = relative(top, file);
+    // git reports the real toplevel; resolve symlinks in the file's directory too, or a path through
+    // a symlinked directory looks outside it. The file itself is kept (it may be a tracked symlink).
+    let real = file;
+    try {
+      real = join(realpathSync(dirname(file)), basename(file));
+    } catch {
+      // keep the path as given (e.g. the directory is gone)
+    }
+    const rel = relative(top, real);
     return rel.startsWith('..') ? null : { top, rel };
   }
 

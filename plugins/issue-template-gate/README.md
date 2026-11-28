@@ -20,18 +20,25 @@ Plus one skill, `/file-issue`, on choosing a template and filling it in (section
 - `gh api graphql` whose query contains a `createIssue` mutation (query from `-f/-F query=…`, `-F query=@file`, `--input file`, or a heredoc on stdin)
 - GitHub MCP `create_issue`, or `issue_write` with `method: "create"`
 
-The target repo comes from `-R/--repo`, then `GH_REPO=`, then `gh repo view` in the working directory, then the `git remote` URL. For a GraphQL `createIssue`, it comes from the `repositoryId` (resolved with a `node(id)` query), then `owner`/`name` variables, then the working directory; a `repositoryId` that cannot be resolved blocks.
+Bash creates are also found behind wrappers (`env`, `sudo -u x`, `nice -n N`, `timeout 30`, `xargs`, `stdbuf`, ...), inside `bash -c '…'`/`sh -c`/`eval`, and inside double-quoted `"$(…)"` substitutions, each with the directory and `GH_REPO` in effect where it runs.
+
+The target repo comes from `-R/--repo`, then `GH_REPO=` (in the command, or exported in the session's environment), then `gh repo view` in the working directory, then the `git remote` URL. For a GraphQL `createIssue`, it comes from the `repositoryId` (resolved with a `node(id)` query), then `owner`/`name` variables, then the working directory; a `repositoryId` that cannot be resolved blocks.
 
 ### What counts as a template
 
 `.github/ISSUE_TEMPLATE/*.{md,yml,yaml}` (including `config.yml`), plus the legacy files `.github/ISSUE_TEMPLATE.md`, `ISSUE_TEMPLATE.md`, `docs/ISSUE_TEMPLATE.md`. Matching is case-insensitive.
 
-Templates are discovered from the default branch with `gh api …/contents`. If that fails, a local checkout of the repo under the working directory is used. If the repo has no templates, the org's `O/.github` repo is checked, as GitHub does (an org without a `.github` repo just has no org templates). A target repo that itself 404s (private, no access, or a typo) blocks rather than counting as template-less. Results are cached per session for 10 minutes.
+Templates are discovered from the default branch with `gh api …/contents` (a differently cased folder such as `.github/issue_template` is found too). If that fails, a local checkout of the repo under the working directory is used. If the repo has no templates, the org's `O/.github` repo is checked, as GitHub does (an org without a `.github` repo just has no org templates). A target repo that itself 404s (private, no access, or a typo) blocks rather than counting as template-less. Results are cached per session for 10 minutes.
 
 ### What counts as reading
 
 - `Read` of a template in a checkout — recorded for **every** GitHub remote of that checkout, so reading a fork counts for upstream.
-- `cat`/`head`/`tail`/`less`/`more`/`bat`/`sed`/`awk`/`jq`/`yq`/`base64` on template paths (globs like `cat .github/ISSUE_TEMPLATE/*` are expanded). `ls` and `find` don't count. Neither do `gh api --silent` (no output) or a paged `Read` (`offset`/`limit`) that doesn't cover the whole file.
+- `cat`/`head`/`tail`/`less`/`more`/`bat`/`sed`/`awk`/`jq`/`yq`/`base64` on template paths (globs like `cat .github/ISSUE_TEMPLATE/*` are expanded). `ls` and `find` don't count. Neither does anything that shows only part of a file, or none of it:
+  - `head`/`tail` count only when the file fits in the lines they show (10 by default, or `-n N`); `tail -n +1` counts, byte limits (`-c`) don't.
+  - `sed -n …` and `sed Nq`.
+  - a command whose stdout goes to `/dev/null`.
+  - `gh api --silent`, and `gh api --jq/--template` with a filter that doesn't select `.content`.
+  - a paged `Read` (`offset`/`limit`) that doesn't cover the whole file.
 - `gh api repos/O/R/contents/<path>` (also with `{owner}/{repo}`), `curl`/`wget` of `raw.githubusercontent.com` URLs.
 - `WebFetch` of `github.com/O/R/blob/…` or raw URLs; GitHub MCP `get_file_contents`.
 
@@ -66,13 +73,13 @@ That allows the **next** gated issue create once (for that repo, or any repo if 
 The override is recorded in the session state, so Claude must not be able to write that state itself. `PreToolUse` also denies, before any other check:
 
 - `Write`/`Edit`/`MultiEdit`/`NotebookEdit` whose `file_path`/`notebook_path` resolves into the gate's state: `${CLAUDE_PLUGIN_DATA}`, its tmpdir fallback, or any `issue-template-gate*` path under `~/.claude/plugins/data/`. `~`, `$HOME`, `${HOME}`, `$CLAUDE_PLUGIN_DATA`, relative paths and `..` are resolved first.
-- `Bash` commands, whatever the verb, that mention a protected path (absolute, `~`, `$HOME` or `${HOME}` spelling), the literal `CLAUDE_PLUGIN_DATA`, `plugins/data` together with `issue-template-gate`, or that `cd` into `plugins/data`; and any Bash run from inside the state directory.
+- `Bash` commands, whatever the verb, that mention a protected path (absolute, `~`, `$HOME` or `${HOME}` spelling), the literal `CLAUDE_PLUGIN_DATA`, `plugins/data` together with `issue-template-gate`, or that `cd` into `plugins/data`; any Bash run from inside the state directory; and any Bash whose words, redirection targets included, resolve into the state relative to the hook's working directory or to a directory the command `cd`s into.
 
 Reads are blocked too, since Claude never needs the state. The deny text is:
 
 > Blocked by issue-template-gate: this <Tool> call touches the gate's own state (<detail>). Tool calls that touch the gate's own state are blocked; overrides come only from the user typing `issue-gate: override`. Do not look for another way to reach the state.
 
-It carries no override hint: the user override never unlocks state access. Calls that mention none of these strings pass with no output and no subprocesses. A crash while guarding denies only calls that mention them.
+It carries no override hint: the user override never unlocks state access. Calls that reach none of these paths pass with no output and no subprocesses. A crash while guarding denies calls that mention the state, and a possible issue create still fails closed through the gate.
 
 **Known limit:** the guard matches text, so an obfuscated path (built from variables or pieces, base64-decoded, reached through a symlink, written by a script file) can still get past it. The gate targets an agent forgetting the templates, not determined evasion; the user's permission prompt remains the backstop.
 

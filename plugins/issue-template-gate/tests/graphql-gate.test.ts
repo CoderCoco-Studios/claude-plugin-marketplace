@@ -50,3 +50,14 @@ test('gh api graphql createIssue: unresolvable repositoryId → deny asking for 
   expect(r.reason).toContain('R_bad');
   expect(r.reason).toContain(overrideHint(null));
 });
+
+test('gh api graphql createIssue: repositoryId under any variable name, in a JSON heredoc, or as a bracketed field', () => {
+  const dir = tmp();
+  const q = 'mutation($i:CreateIssueInput!){createIssue(input:$i){issue{url}}}';
+  writeFileSync(join(dir, 'body.json'), JSON.stringify({ query: q, variables: { i: { repositoryId: 'R_4', title: 't' } } }));
+  const det = (command: string) => detectCreates({ ...pre(command, dir) });
+  expect(det('gh api graphql --input body.json')).toMatchObject([{ repositoryId: 'R_4' }]);
+  const json = JSON.stringify({ query: q, variables: { i: { title: 'x' } } }).replace('"title"', '"repositoryId": "R_5", "title"');
+  expect(det(`gh api graphql --input - <<'EOF'\n${json}\nEOF`)).toMatchObject([{ repositoryId: 'R_5' }]);
+  expect(det(`gh api graphql -f query='${q}' -F 'input[repositoryId]=R_6'`)).toMatchObject([{ repositoryId: 'R_6' }]);
+});

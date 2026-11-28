@@ -69,6 +69,8 @@ export class ReadTracker {
     for (const f of files) {
       for (const abs of ReadTracker.expandArg(f.cwd, f.arg)) {
         if (!/issue_template/i.test(abs)) continue;
+        // head/tail show only their first/last N lines: a read only if the file fits.
+        if (f.maxLines !== undefined && !ReadTracker.coversWholeFile(abs, undefined, f.maxLines)) continue;
         out.push(...(await this.localFileReads(abs)));
       }
     }

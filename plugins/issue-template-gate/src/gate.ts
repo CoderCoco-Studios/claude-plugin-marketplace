@@ -42,7 +42,8 @@ export class IssueGate {
   static detect(input: HookInput): IssueCreate[] {
     const name = input.tool_name ?? '';
     const ti = input.tool_input ?? {};
-    if (name === 'Bash') return new BashCommand(typeof ti.command === 'string' ? ti.command : '').issueCreates(input.cwd);
+    // gh honours a GH_REPO already exported in the session's environment, which the hook inherits.
+    if (name === 'Bash') return new BashCommand(typeof ti.command === 'string' ? ti.command : '').issueCreates(input.cwd, process.env.GH_REPO || null);
     const mcp = name.match(/^mcp__.*github.*__(create_issue|issue_write)$/);
     if (!mcp) return [];
     if (mcp[1] === 'issue_write' && String(ti.method ?? '').toLowerCase() !== 'create') return [];

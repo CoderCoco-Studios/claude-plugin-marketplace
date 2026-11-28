@@ -36,6 +36,14 @@ test('discoverRemote: dir listing + legacy files; 404 is empty, other errors fai
   expect(missing.ok).toBe(false);
 });
 
+test('discoverRemote: finds a differently cased .github/issue_template folder', async () => {
+  const run = fakeRun({
+    'gh api repos/o/r/contents/.github': ok(JSON.stringify([{ type: 'dir', name: 'issue_template', path: '.github/issue_template' }])),
+    'gh api repos/o/r/contents/.github/issue_template': ok(JSON.stringify([{ type: 'file', name: 'bug.yml', path: '.github/issue_template/bug.yml' }])),
+  });
+  expect(await discoverRemote('o/r', run)).toEqual({ ok: true, templates: [{ repo: 'o/r', path: '.github/issue_template/bug.yml' }] });
+});
+
 test('listLocalTemplates is case-insensitive and finds legacy files', () => {
   const root = fixtureRepo({ '.github/issue_template/Bug.yml': BUG_YML, '.github/issue_template/config.yml': CONFIG_YML, 'docs/ISSUE_TEMPLATE.md': 'x', 'README.md': 'x' });
   expect(listLocalTemplates(root)).toEqual(['.github/issue_template/Bug.yml', '.github/issue_template/config.yml', 'docs/ISSUE_TEMPLATE.md']);

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { realpathSync } from 'node:fs';
+import { realpathSync, symlinkSync } from 'node:fs';
 import { defaultRun } from '../src/lib/run.ts';
 import { GitCheckout } from '../src/lib/git-checkout.ts';
 import { GitHubCli } from '../src/lib/github-cli.ts';
@@ -35,6 +35,14 @@ test('GitCheckout on a fixture repo with origin + upstream', async () => {
   expect(await co.githubRepos()).toEqual(['me/widgets', 'acme/widgets']);
   expect(await co.relativePath(`${realpathSync(root)}/a.txt`)).toEqual({ top: realpathSync(root), rel: 'a.txt' });
   expect(await new GitCheckout(defaultRun, tmp()).toplevel()).toBeNull();
+});
+
+test('GitCheckout.relativePath follows a symlinked directory to the real toplevel', async () => {
+  const root = fixtureRepo({ '.github/ISSUE_TEMPLATE/bug.yml': 'x' });
+  const link = `${tmp()}/link`;
+  symlinkSync(root, link);
+  const co = new GitCheckout(defaultRun, `${link}/.github/ISSUE_TEMPLATE`);
+  expect(await co.relativePath(`${link}/.github/ISSUE_TEMPLATE/bug.yml`)).toEqual({ top: realpathSync(root), rel: '.github/ISSUE_TEMPLATE/bug.yml' });
 });
 
 test('GitCheckout.defaultRepo prefers gh repo view, then origin remote', async () => {

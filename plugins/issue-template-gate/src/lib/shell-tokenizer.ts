@@ -8,19 +8,38 @@ export interface Segment {
   argv: string[];
 }
 
-const WRAPPERS = new Set(['env', 'command', 'exec', 'time', 'sudo', 'nohup', 'builtin', 'nice']);
+/**
+ * Wrapper commands that run their arguments as a command: each maps to its flags that take a
+ * separate value, and how many positional words come before the wrapped command.
+ */
+const WRAPPERS: Record<string, { valueFlags: string[]; positional?: number }> = {
+  env: { valueFlags: ['-u', '--unset', '-C', '--chdir', '-S', '--split-string'] },
+  command: { valueFlags: [] },
+  exec: { valueFlags: ['-a'] },
+  time: { valueFlags: ['-f', '--format', '-o', '--output'] },
+  sudo: { valueFlags: ['-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '--close-from', '-D', '--chdir', '-r', '--role', '-t', '--type', '-U', '--other-user', '-T', '--command-timeout'] },
+  doas: { valueFlags: ['-u', '-C'] },
+  nohup: { valueFlags: [] },
+  builtin: { valueFlags: [] },
+  nice: { valueFlags: ['-n', '--adjustment'] },
+  ionice: { valueFlags: ['-c', '--class', '-n', '--classdata', '-p', '--pid', '-P', '--pgid', '-u', '--uid'] },
+  stdbuf: { valueFlags: ['-i', '--input', '-o', '--output', '-e', '--error'] },
+  timeout: { valueFlags: ['-s', '--signal', '-k', '--kill-after'], positional: 1 },
+  xargs: { valueFlags: ['-a', '--arg-file', '-d', '--delimiter', '-E', '-e', '-I', '-i', '-L', '-l', '-n', '--max-args', '-P', '--max-procs', '-s', '--max-chars'] },
+};
 export const ASSIGN = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s;
 
 /**
  * Split a command into segments of words. Handles single/double quotes, backslash escapes,
  * comments, the operators ; & | && || newline ( ) and backticks, and drops redirection targets.
  */
-export function tokenize(cmd: string): string[][] {
+export function tokenize(cmd: string, ranges?: [number, number][]): string[][] {
   const segs: string[][] = [];
   let cur: string[] = [];
   let word = '';
   let inWord = false;
   let dropNext = false;
+  let segStart = 0;
 
   const pushWord = () => {
     if (!inWord) return;
@@ -29,11 +48,16 @@ export function tokenize(cmd: string): string[][] {
     word = '';
     inWord = false;
   };
-  const endSeg = () => {
+  // `at` is the index of the operator ending the segment (cmd.length at the end).
+  const endSeg = (at: number) => {
     pushWord();
     dropNext = false;
-    if (cur.length) segs.push(cur);
+    if (cur.length) {
+      segs.push(cur);
+      ranges?.push([segStart, at]);
+    }
     cur = [];
+    segStart = at + 1;
   };
 
   let i = 0;
@@ -80,7 +104,7 @@ export function tokenize(cmd: string): string[][] {
       continue;
     }
     if (';&|\n()`'.includes(c)) {
-      endSeg();
+      endSeg(i);
       i++;
       continue;
     }
@@ -98,7 +122,7 @@ export function tokenize(cmd: string): string[][] {
     inWord = true;
     i++;
   }
-  endSeg();
+  endSeg(cmd.length);
   return segs;
 }
 
@@ -113,10 +137,16 @@ export function toSegment(words: string[]): Segment {
     if (m) {
       env[m[1]] = m[2];
       i++;
-    } else if (WRAPPERS.has(w)) {
+    } else if (Object.hasOwn(WRAPPERS, w.slice(w.lastIndexOf('/') + 1))) {
+      const spec = WRAPPERS[w.slice(w.lastIndexOf('/') + 1)];
       i++;
-      // Skip the wrapper's own flags (e.g. `env -i`; `sudo -u x` is not handled precisely).
-      while (words[i]?.startsWith('-')) i++;
+      // Skip the wrapper's own flags, with the separate value of those that take one (`sudo -u x`).
+      while (words[i]?.startsWith('-') && words[i] !== '--') {
+        if (spec.valueFlags.includes(words[i])) i++;
+        i++;
+      }
+      if (words[i] === '--') i++;
+      i += spec.positional ?? 0;
     } else break;
   }
   return { env, argv: words.slice(i) };
