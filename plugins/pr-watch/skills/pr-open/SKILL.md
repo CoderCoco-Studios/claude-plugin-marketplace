@@ -1,6 +1,6 @@
 ---
 name: pr-open
-description: Use when the user wants to open a pull request for the current branch with a Conventional Commits title and then keep watching it — "/pr-open", "open a PR", "raise a PR and watch it", "create the PR". Gathers branch context, finds the linked issue, derives and validates a Conventional Commits title, creates the PR with gh, then starts a background watcher (Monitor tool) that reports new comments, reviews, check results, and merge/close. Lighter-weight and standalone alternative to issue-flow:open-pr.
+description: Use when the user wants to open a pull request for the current branch with a Conventional Commits title and then keep watching it — "/pr-open", "open a PR", "raise a PR and watch it", "create the PR". Gathers branch context, finds the linked issue, derives and validates a Conventional Commits title, creates the PR with gh, then starts a background watcher (Monitor tool) that reports new comments, reviews, check results, and merge/close. Lightweight and standalone; works in any repo.
 ---
 
 # Open a PR and watch it

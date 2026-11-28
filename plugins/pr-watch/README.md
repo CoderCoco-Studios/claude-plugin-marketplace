@@ -44,8 +44,7 @@ Exit codes: `0` PR merged/closed, `1` gave up after 10 consecutive fetch failure
 ## Which skill opens PRs?
 
 - `pr-open` — lightweight, standalone, works in any repo.
-- `issue-flow:open-pr` — full issue workflow (checklist verification, project card). Prefer it for issue-flow work; run `/pr-watch` afterwards if you want events pushed to you.
-- `mission:comms` handles review comments in one pass; `pr-watch` is the push-style complement.
+- `autofix`, if installed, handles review threads in one pass; `pr-watch` is the push-style complement.
 
 ## Non-goals (0.1.0)
 
