@@ -6,44 +6,58 @@
   },
   "plugins": [
     {
-      "name": "issue-flow",
-      "source": "./plugins/issue-flow",
-      "description": "Manage the full GitHub issue lifecycle — from picking up an issue through branch setup, implementation, and raising a PR. Includes /swarm (agent-driven) and /swarm-exec (harness-driven) agentic flows.",
+      "name": "pr-watch",
+      "source": "./plugins/pr-watch",
+      "description": "Open a pull request with a Conventional Commits title and stream its comments, reviews, check results, and merge/close events into the session via a Bun/TS watcher run under the Monitor tool.",
       "author": {
         "name": "CoderCoco"
       },
       "license": "MIT",
       "repository": "https://github.com/CoderCoco/claude-plugin-marketplace",
-      "keywords": ["github", "issues", "workflow", "pr", "agents", "swarm"],
-      "category": "productivity"
-    },
-    {
-      "name": "mission",
-      "description": "End-to-end GitHub issue orchestrator — plan, build, review, open PR, handle comments. Resumable workflow pipeline. Space / mission control themed.",
-      "author": { "name": "CoderCoco" },
-      "source": "./plugins/mission",
-      "license": "MIT"
-    },
-    {
-      "name": "pr-watch",
-      "description": "Open a PR with a Conventional Commits title and watch it: a Bun/TS watcher streams new comments, reviews, check results, and merge/close into the session via Monitor.",
-      "author": { "name": "CoderCoco" },
-      "source": "./plugins/pr-watch",
-      "license": "MIT"
+      "keywords": [
+        "github",
+        "pull-request",
+        "ci",
+        "monitor",
+        "conventional-commits"
+      ],
+      "category": "development"
     },
     {
       "name": "model-skills",
-      "description": "Pick the model and effort level for delegated Claude work (Agent tool, Workflow, wmux fanout_start, claude CLI) and get the snippet to apply it.",
-      "author": { "name": "CoderCoco" },
       "source": "./plugins/model-skills",
-      "license": "MIT"
+      "description": "Pick the model and reasoning-effort level for delegated Claude work (Agent tool, Workflow agent(), wmux fanout_start, claude CLI) and get the exact snippet to apply it.",
+      "author": {
+        "name": "CoderCoco"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/CoderCoco/claude-plugin-marketplace",
+      "keywords": [
+        "models",
+        "effort",
+        "delegation",
+        "subagents",
+        "routing"
+      ],
+      "category": "productivity"
     },
     {
       "name": "issue-template-gate",
-      "description": "Block GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a /file-issue skill for filling templates in.",
-      "author": { "name": "CoderCoco" },
       "source": "./plugins/issue-template-gate",
-      "license": "MIT"
+      "description": "Block GitHub issue creation (gh issue create, gh api POST issues, gh api graphql createIssue, GitHub MCP create) until Claude has read every issue template of the target repo this session. Bun/TS hooks; fails closed; the user can override once with `issue-gate: override`.",
+      "author": {
+        "name": "CoderCoco"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/CoderCoco/claude-plugin-marketplace",
+      "keywords": [
+        "github",
+        "issues",
+        "issue-templates",
+        "hooks",
+        "guardrails"
+      ],
+      "category": "productivity"
     }
   ]
 }

@@ -1,64 +1,105 @@
 # Claude Plugin Marketplace
 
-A community marketplace of [Claude Code](https://claude.ai/code) plugins.
+A marketplace of [Claude Code](https://claude.ai/code) plugins maintained by CoderCoco. The catalog lives in
+[`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json), and the same repo is served as a
+GitHub Pages site (`index.html`) that renders the catalog in a browser.
 
-## Repository structure
+## Plugins
 
-```
-.claude-plugin/
-└── marketplace.json          ← marketplace catalog (the entry point)
+| Plugin | What it does | Version |
+| --- | --- | --- |
+| [`pr-watch`](plugins/pr-watch) | Opens a pull request with a Conventional Commits title (`/pr-open`) and streams its comments, reviews, check results, and merge/close events into the session (`/pr-watch`) via a Bun/TS watcher run under the Monitor tool. | 0.2.1 |
+| [`model-skills`](plugins/model-skills) | Picks the model (`determine-model`) and reasoning-effort level (`determine-effort`) for delegated Claude work — Agent tool, Workflow `agent()`, wmux `fanout_start`, `claude` CLI — and gives the exact snippet to apply it. | 0.1.0 |
+| [`issue-template-gate`](plugins/issue-template-gate) | Blocks GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a `/file-issue` skill for filling templates in. | 0.3.1 |
 
-plugins/
-└── hello-world/              ← example plugin
-    ├── .claude-plugin/
-    │   └── plugin.json       ← plugin manifest
-    └── skills/
-        └── hello-world/
-            └── SKILL.md      ← the /hello-world skill
-```
+Each plugin has its own README with details. The version column mirrors each plugin's
+`.claude-plugin/plugin.json`, which is the source of truth.
 
-## Using this marketplace
+## Installing
 
-### 1. Add the marketplace
+Add the marketplace once:
 
 ```shell
 /plugin marketplace add CoderCoco/claude-plugin-marketplace
 ```
 
-### 2. Install a plugin
+Then install any plugin from it:
 
 ```shell
-/plugin install hello-world@codercoco-custom-plugin-marketplace
+/plugin install pr-watch@codercoco-custom-plugin-marketplace
+/plugin install model-skills@codercoco-custom-plugin-marketplace
+/plugin install issue-template-gate@codercoco-custom-plugin-marketplace
 ```
 
-### 3. Use the skill
+`pr-watch` and `issue-template-gate` run TypeScript with [Bun](https://bun.sh), so `bun` must be on your `PATH`.
+
+## Repository layout
+
+```
+.claude-plugin/marketplace.json        catalog: one entry per plugin (the marketplace entry point)
+index.html                             GitHub Pages UI; fetches marketplace.json at runtime
+.github/
+  workflows/ci.yml                     CI: plugin tests, validation, version gate
+  scripts/validate.ts                  structural validation of catalog + plugins
+  scripts/version-gate.ts              requires a version bump for every changed plugin
+  scripts/*.test.ts                    tests for the two scripts above
+plugins/<plugin-name>/
+  .claude-plugin/plugin.json           plugin manifest (name, description, version, author, license)
+  README.md                            plugin documentation
+  skills/<skill-name>/SKILL.md         skills (invoked as /<skill-name>)
+  agents/<agent-name>.md               subagent definitions (optional)
+  references/                          reference docs that skills read at runtime (optional)
+  hooks/hooks.json                     hook registrations (optional)
+  scripts/ or src/                     Bun/TypeScript code used by skills or hooks (optional)
+  tests/ or *.test.ts next to code     bun:test tests (optional)
+```
+
+Not every plugin uses every directory: `model-skills` is skills + references only; `pr-watch` has
+`scripts/` with a colocated test; `issue-template-gate` has `hooks/`, `src/`, and `tests/`.
+
+## Contributing
+
+1. Create `plugins/<plugin-name>/.claude-plugin/plugin.json` with `name` (must equal the directory name),
+   `description`, `version` (semver), `author`, and `license`.
+2. Add skills as `plugins/<plugin-name>/skills/<skill-name>/SKILL.md`, each with YAML frontmatter containing a
+   non-empty `description`. Agents in `agents/*.md` need the same.
+3. Register the plugin in `.claude-plugin/marketplace.json`. Entries use this key order:
+   `name`, `source` (`./plugins/<plugin-name>`), `description`, `author`, `license`, `repository`, `keywords`,
+   `category`. Keep `description` aligned with the plugin's `plugin.json`.
+4. Open a pull request.
+
+**Version bump rule:** any change under `plugins/<plugin-name>/` must bump `version` in that plugin's
+`plugin.json` (patch for fixes and docs, minor for new behaviour). CI enforces this on pull requests. The
+version is not duplicated in `marketplace.json`.
+
+## Running checks locally
+
+Requires [Bun](https://bun.sh).
 
 ```shell
-/hello-world
+# Tests for a plugin that has them
+(cd plugins/pr-watch && bun test)
+(cd plugins/issue-template-gate && bun test)
+
+# Validate the catalog and every plugin (exits 1 and lists every problem)
+bun .github/scripts/validate.ts
+
+# Tests for the CI scripts (the ./ is needed: bun skips dot-directories otherwise)
+bun test ./.github/scripts
+
+# Version gate against main, including uncommitted and untracked changes
+git fetch origin main
+bun .github/scripts/version-gate.ts origin/main --working-tree
 ```
 
-## Adding your own plugin
+## What CI checks
 
-1. **Create your plugin directory** under `plugins/<your-plugin-name>/`.
-2. **Add a manifest** at `plugins/<your-plugin-name>/.claude-plugin/plugin.json`:
-   ```json
-   {
-     "name": "your-plugin-name",
-     "description": "What your plugin does",
-     "version": "1.0.0",
-     "author": { "name": "Your Name" },
-     "license": "MIT"
-   }
-   ```
-3. **Add a skill** at `plugins/<your-plugin-name>/skills/<skill-name>/SKILL.md`:
-   ```markdown
-   ---
-   description: One-line description shown in /help
-   ---
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
 
-   Instructions for Claude when this skill is invoked.
-   ```
-4. **Register it** in `.claude-plugin/marketplace.json` under `plugins`.
-5. Open a pull request!
+| Job | What it does |
+| --- | --- |
+| `test` | Finds every plugin containing `*.test.ts` files (outside `node_modules`) and runs `bun test` in that plugin's directory. Fails if any plugin's tests fail. |
+| `validate` | Runs `bun .github/scripts/validate.ts`: `marketplace.json` and every `plugin.json` parse; `plugin.json` has `name`, `description`, `version` (semver), `author`, `license`; every catalog `source` exists; every `plugins/*` directory is in the catalog; catalog name, `plugin.json` name, and directory name match; every `skills/*/SKILL.md` and `agents/*.md` has frontmatter with a non-empty `description`; `hooks/hooks.json` is valid JSON when present. Also runs the scripts' own tests. |
+| `version-gate` | Pull requests only. For each plugin with changes relative to the PR base, requires its `plugin.json` version to be semver-greater than on the base. New and deleted plugins pass. |
 
-See the official docs at <https://code.claude.com/docs> for the full plugin reference.
+See the [Claude Code plugin docs](https://code.claude.com/docs) for the full plugin reference.

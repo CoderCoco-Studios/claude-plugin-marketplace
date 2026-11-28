@@ -59,7 +59,7 @@
     <span class="comment"># 1. Add this marketplace to Claude Code</span><br>
     /plugin marketplace add CoderCoco/claude-plugin-marketplace<br><br>
     <span class="comment"># 2. Install a plugin</span><br>
-    /plugin install hello-world@codercoco-custom-plugin-marketplace
+    /plugin install pr-watch@codercoco-custom-plugin-marketplace
   </div>
 
   <h2>Available Plugins</h2>
@@ -72,21 +72,6 @@
 </footer>
 
 <script>
-  // Inline fallback used only when the page is opened as a local file (file://)
-  // so developers can preview without a web server.
-  const FALLBACK = {
-    name: "codercoco-custom-plugin-marketplace",
-    plugins: [
-      {
-        name: "hello-world",
-        description: "The simplest possible plugin — adds a /hello-world skill. Use it as a starter template.",
-        version: "1.0.0",
-        keywords: ["example", "starter", "template"],
-        category: "example"
-      }
-    ]
-  };
-
   fetch(".claude-plugin/marketplace.json")
     .then(r => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -94,14 +79,25 @@
     })
     .then(render)
     .catch(err => {
-      // Use the inline FALLBACK only when previewing as a local file (file://).
-      // Any real HTTP error (404, invalid JSON, etc.) surfaces an explicit message.
+      // Browsers block fetch() from file:// pages, so a local preview cannot read
+      // the catalog. Say so plainly instead of rendering made-up entries.
       if (location.protocol === "file:") {
-        render(FALLBACK);
+        showLocalNotice();
       } else {
         showError(err);
       }
     });
+
+  function showLocalNotice() {
+    const list = document.getElementById("plugin-list");
+    list.innerHTML = `
+      <p style="grid-column:1/-1;color:#6b7280;font-size:.9rem">
+        The plugin catalog loads only when this page is served over HTTP.
+        Preview it locally with a static server from the repo root, e.g.
+        <code>python3 -m http.server</code> or <code>bunx serve .</code>, or browse
+        <a href="https://github.com/CoderCoco/claude-plugin-marketplace/blob/main/.claude-plugin/marketplace.json">marketplace.json on GitHub</a>.
+      </p>`;
+  }
 
   function showError(err) {
     const list = document.getElementById("plugin-list");
