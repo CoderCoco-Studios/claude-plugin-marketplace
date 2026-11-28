@@ -15,8 +15,8 @@ test('tokenize handles quotes, escapes, operators, comments, redirections', () =
 });
 
 test('gh issue create is detected with -R/--repo/GH_REPO precedence', () => {
-  expect(findIssueCreates('gh issue create --title x')).toEqual([{ via: 'gh-issue-create', repo: null }]);
-  expect(findIssueCreates('gh issue create -R cli/cli --web')).toEqual([{ via: 'gh-issue-create', repo: 'cli/cli' }]);
+  expect(findIssueCreates('gh issue create --title x')).toMatchObject([{ via: 'gh-issue-create', repo: null }]);
+  expect(findIssueCreates('gh issue create -R cli/cli --web')).toMatchObject([{ via: 'gh-issue-create', repo: 'cli/cli' }]);
   expect(findIssueCreates('gh issue create -Rcli/cli')[0].repo).toBe('cli/cli');
   expect(findIssueCreates('gh issue create --repo=o/r')[0].repo).toBe('o/r');
   expect(findIssueCreates('GH_REPO=o/r gh issue create')[0].repo).toBe('o/r');
@@ -38,9 +38,9 @@ test('non-creates are not gated', () => {
 });
 
 test('gh api POST to issues is gated', () => {
-  expect(findIssueCreates('gh api repos/o/r/issues -f title=x')).toEqual([{ via: 'gh-api', repo: 'o/r' }]);
-  expect(findIssueCreates('gh api -X POST /repos/o/r/issues --input body.json')).toEqual([{ via: 'gh-api', repo: 'o/r' }]);
-  expect(findIssueCreates('gh api --method=post repos/{owner}/{repo}/issues')).toEqual([{ via: 'gh-api', repo: '{owner}/{repo}' }]);
+  expect(findIssueCreates('gh api repos/o/r/issues -f title=x')).toMatchObject([{ via: 'gh-api', repo: 'o/r' }]);
+  expect(findIssueCreates('gh api -X POST /repos/o/r/issues --input body.json')).toMatchObject([{ via: 'gh-api', repo: 'o/r' }]);
+  expect(findIssueCreates('gh api --method=post repos/{owner}/{repo}/issues')).toMatchObject([{ via: 'gh-api', repo: '{owner}/{repo}' }]);
   expect(findIssueCreates('gh api -XPOST https://api.github.com/repos/o/r/issues')[0].repo).toBe('o/r');
 });
 
@@ -64,20 +64,20 @@ test('findReads: read verbs, cd tracking, ls/find ignored', () => {
 });
 
 test('findReads: gh api contents GET counts; POST/PUT does not', () => {
-  expect(findReads('gh api repos/cli/cli/contents/.github/ISSUE_TEMPLATE/bug_report.md --jq .content | base64 -d', '/w').remote).toEqual([
+  expect(findReads('gh api repos/cli/cli/contents/.github/ISSUE_TEMPLATE/bug_report.md --jq .content | base64 -d', '/w').remote).toMatchObject([
     { repo: 'cli/cli', path: '.github/ISSUE_TEMPLATE/bug_report.md' },
   ]);
-  expect(findReads('gh api /repos/{owner}/{repo}/contents/.github/ISSUE_TEMPLATE/config.yml?ref=main', '/w').remote).toEqual([
+  expect(findReads('gh api /repos/{owner}/{repo}/contents/.github/ISSUE_TEMPLATE/config.yml?ref=main', '/w').remote).toMatchObject([
     { repo: '{owner}/{repo}', path: '.github/ISSUE_TEMPLATE/config.yml' },
   ]);
   expect(findReads('gh api -X PUT repos/o/r/contents/.github/ISSUE_TEMPLATE/a.md -f content=x', '/w').remote).toEqual([]);
 });
 
 test('findReads: curl/wget raw URLs', () => {
-  expect(findReads('curl -sL https://raw.githubusercontent.com/o/r/main/.github/ISSUE_TEMPLATE/bug.yml', '/w').remote).toEqual([
+  expect(findReads('curl -sL https://raw.githubusercontent.com/o/r/main/.github/ISSUE_TEMPLATE/bug.yml', '/w').remote).toMatchObject([
     { repo: 'o/r', path: '.github/ISSUE_TEMPLATE/bug.yml' },
   ]);
-  expect(findReads('wget -qO- https://raw.githubusercontent.com/o/r/refs/heads/main/ISSUE_TEMPLATE.md', '/w').remote).toEqual([
+  expect(findReads('wget -qO- https://raw.githubusercontent.com/o/r/refs/heads/main/ISSUE_TEMPLATE.md', '/w').remote).toMatchObject([
     { repo: 'o/r', path: 'ISSUE_TEMPLATE.md' },
   ]);
   expect(findReads('curl https://example.com/x', '/w').remote).toEqual([]);

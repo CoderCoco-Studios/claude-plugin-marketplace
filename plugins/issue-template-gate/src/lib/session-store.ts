@@ -1,11 +1,11 @@
 // SessionStore: one session's append-only JSONL state (reads, overrides, consumptions, cached
 // discovery). One line per event, so appends are safe with parallel hooks. Also prunes old sessions.
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { templateKey } from './templates.ts';
-import type { DiscoverOk } from './template-discovery.ts';
+import type { DiscoverOk, Template } from './template-discovery.ts';
 
 export type StateEvent =
   | { t: 'read'; repo: string; path: string; ts: number }
@@ -14,6 +14,40 @@ export type StateEvent =
   | { t: 'discover'; repo: string; ts: number; result: DiscoverOk };
 
 export const PRUNE_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const isStr = (v: unknown): v is string => typeof v === 'string';
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isTemplateList = (v: unknown) =>
+  Array.isArray(v) && v.every((t) => t && typeof t === 'object' && isStr((t as Template).repo) && isStr((t as Template).path));
+
+/** Runtime check of one parsed state line; anything malformed is dropped rather than trusted. */
+export function isValidEvent(e: unknown): e is StateEvent {
+  if (!e || typeof e !== 'object') return false;
+  const x = e as Record<string, unknown>;
+  if (!isNum(x.ts)) return false;
+  switch (x.t) {
+    case 'read':
+      return isStr(x.repo) && isStr(x.path);
+    case 'override':
+      return isStr(x.id) && (x.repo === null || isStr(x.repo));
+    case 'consume':
+      return isStr(x.id);
+    case 'discover': {
+      const r = x.result as Record<string, unknown> | null;
+      return (
+        isStr(x.repo) &&
+        !!r &&
+        typeof r === 'object' &&
+        r.ok === true &&
+        ['remote', 'local', 'org', 'none'].includes(r.source as string) &&
+        isTemplateList(r.templates) &&
+        (r.localRoot === undefined || isStr(r.localRoot))
+      );
+    }
+    default:
+      return false;
+  }
+}
 
 export class SessionStore {
   private cache: StateEvent[] | null = null;
@@ -38,7 +72,7 @@ export class SessionStore {
       return;
     }
     for (const n of names) {
-      if (!n.endsWith('.jsonl')) continue;
+      if (!n.endsWith('.jsonl') && !n.includes('.jsonl.claim-')) continue;
       try {
         const f = join(dir, n);
         if (now - statSync(f).mtimeMs > maxAgeMs) unlinkSync(f);
@@ -61,8 +95,8 @@ export class SessionStore {
       for (const line of readFileSync(this.file, 'utf8').split('\n')) {
         if (!line.trim()) continue;
         try {
-          const e = JSON.parse(line);
-          if (e && typeof e.t === 'string') out.push(e);
+          const e: unknown = JSON.parse(line);
+          if (isValidEvent(e)) out.push(e);
         } catch {
           // ignore a torn or corrupt line
         }
@@ -103,8 +137,8 @@ export class SessionStore {
   }
 
   /** The override that applies to `repo`: repo-specific first, else generic. Does not consume. */
-  matchOverride(repo: string | null): { id: string; repo: string | null } | null {
-    const pending = this.pendingOverrides();
+  matchOverride(repo: string | null, exclude: string[] = []): { id: string; repo: string | null } | null {
+    const pending = this.pendingOverrides().filter((o) => !exclude.includes(o.id));
     const lower = repo?.toLowerCase();
     return (
       pending.find((o) => o.repo !== null && lower !== undefined && o.repo.toLowerCase() === lower) ??
@@ -113,12 +147,25 @@ export class SessionStore {
     );
   }
 
-  /** Consume the matching override, if any. Returns true when one was used. */
+  /**
+   * Atomically claim an override: an exclusive-create marker file per id, so concurrent hook runs
+   * cannot both use it. Records the consumption. Returns false when another run claimed it first.
+   */
+  claimOverride(id: string): boolean {
+    mkdirSync(this.dir, { recursive: true });
+    try {
+      closeSync(openSync(`${this.file}.claim-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`, 'wx'));
+    } catch {
+      return false;
+    }
+    this.append([{ t: 'consume', id, ts: this.now() }]);
+    return true;
+  }
+
+  /** Match and claim an override for `repo` in one step. Returns true when one was used. */
   takeOverride(repo: string | null): boolean {
     const ov = this.matchOverride(repo);
-    if (!ov) return false;
-    this.append([{ t: 'consume', id: ov.id, ts: this.now() }]);
-    return true;
+    return ov ? this.claimOverride(ov.id) : false;
   }
 
   /** The newest cached discovery for `repo` younger than `ttlMs`, or null. */

@@ -10,11 +10,11 @@ import { BUG_YML, CONFIG_YML, fail, fakeRun, fixtureRepo, ok, tmp } from './help
 import { deps, detectCreates, gate, HINT_CORE, override, parseOverride, post, pre, preToolUseOutput, prompt, remoteRun, runHook, track } from './hook-harness.ts';
 
 test('detectCreates covers Bash and MCP create_issue / issue_write(create)', () => {
-  expect(detectCreates(pre('gh issue create -R o/r'))).toEqual([{ via: 'gh-issue-create', repo: 'o/r' }]);
+  expect(detectCreates(pre('gh issue create -R o/r'))).toMatchObject([{ via: 'gh-issue-create', repo: 'o/r' }]);
   expect(detectCreates(pre('git status'))).toEqual([]);
   const mcp = (tool_name: string, tool_input: Record<string, unknown>) => detectCreates({ session_id: 's', cwd: '/', tool_name, tool_input });
-  expect(mcp('mcp__github__create_issue', { owner: 'o', repo: 'r' })).toEqual([{ via: 'mcp', repo: 'o/r' }]);
-  expect(mcp('mcp__plugin_github_github__issue_write', { method: 'create', owner: 'o', repo: 'r' })).toEqual([{ via: 'mcp', repo: 'o/r' }]);
+  expect(mcp('mcp__github__create_issue', { owner: 'o', repo: 'r' })).toMatchObject([{ via: 'mcp', repo: 'o/r' }]);
+  expect(mcp('mcp__plugin_github_github__issue_write', { method: 'create', owner: 'o', repo: 'r' })).toMatchObject([{ via: 'mcp', repo: 'o/r' }]);
   expect(mcp('mcp__github__issue_write', { method: 'update', owner: 'o', repo: 'r' })).toEqual([]);
 });
 

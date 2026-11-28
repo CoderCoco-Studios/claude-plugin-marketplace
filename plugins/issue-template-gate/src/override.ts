@@ -3,7 +3,8 @@
 
 import type { SessionStore } from './lib/session-store.ts';
 
-const PHRASE = /issue-gate:\s*override(?:[ \t]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?/i;
+// `override` must be a whole word: `overrides` or `override-ish` do not count.
+const PHRASE = /issue-gate:\s*override(?![\w-])(?:[ \t]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?/i;
 
 export class OverrideListener {
   constructor(private readonly store: SessionStore) {}

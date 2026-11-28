@@ -36,7 +36,8 @@ Choose the template that best fits the issue and say which one in a single line 
 ## Step 4: Fill it in
 
 - **Markdown templates** (`.md`): keep the headings and section order; replace placeholder text; drop the HTML comments (`<!-- ... -->`).
-- **YAML issue forms** (`.yml`/`.yaml`): write each `body` field as `### <label>` followed by its answer. Fill every field with `validations.required: true`. For dropdowns and checkboxes, use one of the listed options.
+- **YAML issue forms** (`.yml`/`.yaml`): write each `body` field as `### <label>` followed by its answer. Fill every field with `validations.required: true`. For a dropdown, use one of the listed options.
+- **Checkbox groups**: render every option as a task-list item (`- [x] <label>` or `- [ ] <label>`). Each option with `required: true` (under `attributes.options[]`) must be addressed; check one only when it is actually true. If you can't tell whether a required confirmation holds, ask the user rather than ticking it.
 - Apply the template's front matter / top-level keys: `labels` → `--label` (one per label), `assignees` → `--assignee`, `title` → use it as the title prefix.
 
 Pass the body with `--body-file` or a quoted heredoc so formatting survives.

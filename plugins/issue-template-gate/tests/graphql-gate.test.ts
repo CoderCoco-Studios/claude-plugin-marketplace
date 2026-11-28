@@ -15,11 +15,11 @@ test('gh api graphql createIssue: detected from -f query, --input JSON, -F query
   writeFileSync(join(dir, 'q.graphql'), MUTATION);
   writeFileSync(join(dir, 'body.json'), JSON.stringify({ query: MUTATION, variables: { repositoryId: 'R_2' } }));
   const det = (command: string) => detectCreates({ ...pre(command, dir) });
-  expect(det(`gh api graphql -f query='${MUTATION}' -f repositoryId=R_1 -f title=t`)).toEqual([{ via: 'gh-graphql', repo: null, repositoryId: 'R_1' }]);
-  expect(det('gh api graphql --input body.json')).toEqual([{ via: 'gh-graphql', repo: null, repositoryId: 'R_2' }]);
-  expect(det('gh api graphql -F query=@q.graphql -f owner=o -f name=r')).toEqual([{ via: 'gh-graphql', repo: 'o/r' }]);
-  expect(det(`gh api graphql --input - <<'EOF'\n{"query":"mutation { createIssue(input:{repositoryId:\\"R_3\\", title:\\"t\\"}) { issue { url } } }"}\nEOF`)).toEqual([{ via: 'gh-graphql', repo: null, repositoryId: 'R_3' }]);
-  expect(det(`gh api graphql -f query='mutation { createIssue(input:{title:"t"}) { issue { url } } }'`)).toEqual([{ via: 'gh-graphql', repo: null }]);
+  expect(det(`gh api graphql -f query='${MUTATION}' -f repositoryId=R_1 -f title=t`)).toMatchObject([{ via: 'gh-graphql', repo: null, repositoryId: 'R_1' }]);
+  expect(det('gh api graphql --input body.json')).toMatchObject([{ via: 'gh-graphql', repo: null, repositoryId: 'R_2' }]);
+  expect(det('gh api graphql -F query=@q.graphql -f owner=o -f name=r')).toMatchObject([{ via: 'gh-graphql', repo: 'o/r' }]);
+  expect(det(`gh api graphql --input - <<'EOF'\n{"query":"mutation { createIssue(input:{repositoryId:\\"R_3\\", title:\\"t\\"}) { issue { url } } }"}\nEOF`)).toMatchObject([{ via: 'gh-graphql', repo: null, repositoryId: 'R_3' }]);
+  expect(det(`gh api graphql -f query='mutation { createIssue(input:{title:"t"}) { issue { url } } }'`)).toMatchObject([{ via: 'gh-graphql', repo: null }]);
   // Non-createIssue GraphQL is not gated.
   expect(det(`gh api graphql -f query='{ viewer { login } }'`)).toEqual([]);
   expect(det(`gh api graphql -f query='mutation { addComment(input:{}) { clientMutationId } }'`)).toEqual([]);

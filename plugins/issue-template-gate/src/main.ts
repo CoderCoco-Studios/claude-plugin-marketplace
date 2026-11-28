@@ -15,6 +15,19 @@ export interface AppOptions {
   now: () => number;
   /** Sessions directory (normally `${CLAUDE_PLUGIN_DATA}/sessions`). */
   stateDir: string;
+  /** Gate deadline; must stay below the 30 s hook timeout, because a timed-out hook does not block. */
+  deadlineMs?: number;
+}
+
+export const GATE_DEADLINE_MS = 20_000;
+
+/** Reject after `ms` so a hung gate still produces a deny before Claude Code kills the hook. */
+function withDeadline<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`the template check timed out after ${ms} ms`)), ms);
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }
 
 export class HookApp {
@@ -61,7 +74,8 @@ export class HookApp {
       if (event === 'PreToolUse') {
         mayBeCreate = true;
         if (IssueGate.detect(input).length === 0) return '';
-        return HookApp.preToolUseOutput(await this.wire(input).gate.decide(input));
+        const decision = this.wire(input).gate.decide(input);
+        return HookApp.preToolUseOutput(await withDeadline(decision, this.opts.deadlineMs ?? GATE_DEADLINE_MS));
       }
       try {
         SessionStore.prune(this.opts.stateDir, this.opts.now());

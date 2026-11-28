@@ -1,11 +1,12 @@
 // ReadTracker: the PostToolUse side. Turns a successful tool call (Read, Bash, WebFetch, GitHub
 // MCP get_file_contents) into template reads and records them. PostToolUse fires only on success.
 
+import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { BashCommand } from './lib/bash-command.ts';
 import { GitCheckout } from './lib/git-checkout.ts';
 import type { GitHubCli } from './lib/github-cli.ts';
-import { resolvePlaceholders } from './lib/repo-name.ts';
+import { normalizeRepo, resolvePlaceholders } from './lib/repo-name.ts';
 import type { Run } from './lib/run.ts';
 import type { SessionStore } from './lib/session-store.ts';
 import { isTemplatePath, parseGithubFileUrl } from './lib/templates.ts';
@@ -44,7 +45,9 @@ export class ReadTracker {
 
     if (name === 'Read') {
       const fp = typeof input.file_path === 'string' ? input.file_path : null;
-      return fp ? this.localFileReads(resolve(call.cwd, fp)) : [];
+      if (!fp) return [];
+      const abs = resolve(call.cwd, fp);
+      return ReadTracker.coversWholeFile(abs, input.offset, input.limit) ? this.localFileReads(abs) : [];
     }
     if (name === 'WebFetch') {
       const hit = typeof input.url === 'string' ? parseGithubFileUrl(input.url) : null;
@@ -69,11 +72,15 @@ export class ReadTracker {
         out.push(...(await this.localFileReads(abs)));
       }
     }
-    let defRepo: Promise<string | null> | null = null;
-    const fallback = () => (defRepo ??= new GitCheckout(this.run, cwd).defaultRepo(this.gh));
+    // Placeholders resolve like gh does: the command's GH_REPO, else the repo of its directory.
+    const defaults = new Map<string, Promise<string | null>>();
+    const defaultRepo = (dir: string) => {
+      if (!defaults.has(dir)) defaults.set(dir, new GitCheckout(this.run, dir).defaultRepo(this.gh));
+      return defaults.get(dir)!;
+    };
     for (const r of remote) {
       if (!isTemplatePath(r.path)) continue;
-      const repo = await resolvePlaceholders(r.repo, fallback);
+      const repo = await resolvePlaceholders(r.repo, async () => normalizeRepo(r.ghRepo) ?? (await defaultRepo(r.cwd)));
       if (repo) out.push({ repo, path: r.path });
     }
     return out;
@@ -85,6 +92,22 @@ export class ReadTracker {
     const loc = await checkout.relativePath(file);
     if (!loc || !isTemplatePath(loc.rel)) return [];
     return (await checkout.githubRepos()).map((repo) => ({ repo, path: loc.rel }));
+  }
+
+  /**
+   * True when a Read call with these offset/limit values returns the whole file. A paged read that
+   * skips lines or stops early is not a complete template read.
+   */
+  static coversWholeFile(file: string, offset: unknown, limit: unknown): boolean {
+    if (typeof offset === 'number' && offset > 1) return false;
+    if (typeof limit !== 'number') return true;
+    try {
+      const text = readFileSync(file, 'utf8');
+      const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
+      return limit >= lines;
+    } catch {
+      return false;
+    }
   }
 
   /** Expand a shell glob against `cwd`. Non-globs are returned resolved as-is. */

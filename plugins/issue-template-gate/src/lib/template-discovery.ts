@@ -26,14 +26,21 @@ type RemoteResult = { ok: true; templates: Template[] } | { ok: false; error: st
 
 export const repoMissingError = (repo: string) => `repo ${repo} not found or not accessible (private, or a typo?)`;
 
+const ABSENT = new Set(['ENOENT', 'ENOTDIR']);
+
+/** List a directory: [] when it does not exist; any other failure (e.g. EACCES) throws. */
+function scan(dir: string): string[] {
+  try {
+    return readdirSync(dir);
+  } catch (e) {
+    if (ABSENT.has((e as NodeJS.ErrnoException).code ?? '')) return [];
+    throw new Error(`could not scan ${dir}: ${(e as Error).message}`);
+  }
+}
+
 /** Case-insensitive lookup of a child entry name in a directory. */
 function findChild(dir: string, nameLower: string, kind: 'file' | 'dir'): string | null {
-  let names: string[];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return null;
-  }
+  const names = scan(dir);
   for (const n of names) {
     if (n.toLowerCase() !== nameLower) continue;
     try {
@@ -53,14 +60,20 @@ export class TemplateDiscovery {
     private readonly cwd: string,
   ) {}
 
-  /** Full discovery for a target repo. */
-  async discover(repo: string): Promise<DiscoverResult> {
+  /** Full discovery for a target repo; `cwd` (default: the hook's) is where a local checkout is looked for. */
+  async discover(repo: string, cwd: string = this.cwd): Promise<DiscoverResult> {
     const remote = await this.remote(repo);
     // Fail closed: a target repo gh cannot see is an error, not "no templates".
     if (!remote.ok && remote.repoMissing) return { ok: false, repoMissing: true, error: remote.error };
     if (!remote.ok) {
-      const root = await this.localCheckout(repo);
-      const local = root ? TemplateDiscovery.listLocal(root) : [];
+      const root = await this.localCheckout(repo, cwd);
+      let local: string[] = [];
+      try {
+        local = root ? TemplateDiscovery.listLocal(root) : [];
+      } catch (e) {
+        // A partial scan could let one read satisfy the gate; fail closed instead.
+        return { ok: false, error: `${remote.error} (local fallback: ${(e as Error).message})` };
+      }
       if (root && local.length > 0) {
         return { ok: true, source: 'local', templates: local.map((path) => ({ repo, path })), localRoot: root };
       }
@@ -120,8 +133,8 @@ export class TemplateDiscovery {
   }
 
   /** Toplevel of the checkout at cwd if its GitHub remotes include `repo`, else null. */
-  async localCheckout(repo: string): Promise<string | null> {
-    const top = await new GitCheckout(this.run, this.cwd).toplevel();
+  async localCheckout(repo: string, cwd: string = this.cwd): Promise<string | null> {
+    const top = await new GitCheckout(this.run, cwd).toplevel();
     if (!top) return null;
     const repos = (await new GitCheckout(this.run, top).githubRepos()).map((r) => r.toLowerCase());
     return repos.includes(repo.toLowerCase()) ? top : null;
@@ -134,7 +147,7 @@ export class TemplateDiscovery {
     if (gh) {
       const tdir = findChild(join(root, gh), 'issue_template', 'dir');
       if (tdir) {
-        for (const n of readdirSync(join(root, gh, tdir)).sort()) {
+        for (const n of scan(join(root, gh, tdir)).sort()) {
           const rel = `${gh}/${tdir}/${n}`;
           try {
             if (statSync(join(root, rel)).isFile() && isTemplatePath(rel)) out.push(rel);

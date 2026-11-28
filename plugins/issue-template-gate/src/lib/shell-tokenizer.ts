@@ -126,3 +126,66 @@ export function toSegment(words: string[]): Segment {
 export function segments(cmd: string): Segment[] {
   return tokenize(cmd).map(toSegment).filter((s) => s.argv.length > 0);
 }
+
+/** Remove heredoc bodies (`<<EOF ... EOF`, `<<-'EOF'`, ...) so their text is not parsed as commands. */
+export function stripHeredocs(cmd: string): string {
+  return cmd.replace(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1[^\n]*\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g, '');
+}
+
+/**
+ * Bodies of command substitutions inside double quotes (`"$(...)"` and "`...`"). Bash runs them,
+ * but the tokenizer keeps double-quoted text as one literal word. Unquoted substitutions are
+ * already split into segments by the tokenizer; single-quoted text is never executed.
+ */
+export function quotedSubstitutions(cmd: string): string[] {
+  const out: string[] = [];
+  let i = 0;
+  let inDouble = false;
+  while (i < cmd.length) {
+    const c = cmd[i];
+    if (c === '\\') {
+      i += 2;
+      continue;
+    }
+    if (!inDouble && c === "'") {
+      const j = cmd.indexOf("'", i + 1);
+      i = j < 0 ? cmd.length : j + 1;
+      continue;
+    }
+    if (c === '"') {
+      inDouble = !inDouble;
+      i++;
+      continue;
+    }
+    if (inDouble && c === '$' && cmd[i + 1] === '(') {
+      const end = matchingParen(cmd, i + 1);
+      out.push(cmd.slice(i + 2, end));
+      i = end + 1;
+      continue;
+    }
+    if (inDouble && c === '`') {
+      const j = cmd.indexOf('`', i + 1);
+      const end = j < 0 ? cmd.length : j;
+      out.push(cmd.slice(i + 1, end));
+      i = end + 1;
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+/** Index of the `)` closing the `(` at `open`, skipping quoted text; cmd.length if unbalanced. */
+function matchingParen(cmd: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < cmd.length; i++) {
+    const c = cmd[i];
+    if (c === '\\') i++;
+    else if (c === "'") {
+      const j = cmd.indexOf("'", i + 1);
+      i = j < 0 ? cmd.length : j;
+    } else if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
+  }
+  return cmd.length;
+}

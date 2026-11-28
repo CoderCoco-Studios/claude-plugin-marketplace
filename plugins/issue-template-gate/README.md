@@ -30,7 +30,7 @@ Templates are discovered from the default branch with `gh api …/contents`. If 
 ### What counts as reading
 
 - `Read` of a template in a checkout — recorded for **every** GitHub remote of that checkout, so reading a fork counts for upstream.
-- `cat`/`head`/`tail`/`less`/`more`/`bat`/`sed`/`awk`/`jq`/`yq`/`base64` on template paths (globs like `cat .github/ISSUE_TEMPLATE/*` are expanded). `ls` and `find` don't count.
+- `cat`/`head`/`tail`/`less`/`more`/`bat`/`sed`/`awk`/`jq`/`yq`/`base64` on template paths (globs like `cat .github/ISSUE_TEMPLATE/*` are expanded). `ls` and `find` don't count. Neither do `gh api --silent` (no output) or a paged `Read` (`offset`/`limit`) that doesn't cover the whole file.
 - `gh api repos/O/R/contents/<path>` (also with `{owner}/{repo}`), `curl`/`wget` of `raw.githubusercontent.com` URLs.
 - `WebFetch` of `github.com/O/R/blob/…` or raw URLs; GitHub MCP `get_file_contents`.
 
@@ -45,6 +45,7 @@ Templates are discovered from the default branch with `gh api …/contents`. If 
 | Target repo could not be determined | Blocked; asks for `-R owner/repo` or GraphQL `owner`/`name` |
 | No templates anywhere | Allowed silently |
 | Hook crashed on a possible issue create | Blocked (fails closed) |
+| Check takes longer than 20 s (each `gh`/`git` call is capped at 10 s) | Blocked (fails closed), before Claude Code's 30 s hook timeout |
 
 Allowed creates never set `permissionDecision: allow`, so your normal permission prompts still apply.
 
@@ -57,7 +58,7 @@ issue-gate: override
 issue-gate: override owner/repo
 ```
 
-That allows the **next** gated issue create once (for that repo, or any repo if none is named). The override is recorded only from your own prompt (`UserPromptSubmit`), so Claude cannot grant it to itself.
+That allows the **next** gated issue create once (for that repo, or any repo if none is named). The override is only used up when the whole tool call is allowed, and concurrent hook runs cannot both use it. The override is recorded only from your own prompt (`UserPromptSubmit`), so Claude cannot grant it to itself.
 
 ## Prerequisites
 
@@ -84,7 +85,7 @@ Per-session append-only JSONL in `${CLAUDE_PLUGIN_DATA}/sessions/<session_id>.js
 | `GitCheckout` | `src/lib/git-checkout.ts` | Toplevel, GitHub remotes, repo-relative paths, default repo |
 | `BashCommand` | `src/lib/bash-command.ts` | One Bash command: gated creates (incl. GraphQL), template reads, `GH_REPO` |
 
-Small pure modules: `shell-tokenizer.ts` (word/segment splitting), `gh-api-args.ts` (`gh api` flags, `-R`, GraphQL fields), `repo-name.ts` (remote URL / `owner/repo` normalization), `templates.ts` (template paths, GitHub file URLs, `overrideHint`), and `run.ts` (the injectable process runner).
+Small modules: `shell-tokenizer.ts` (word/segment splitting, quoted command substitutions), `graphql-create.ts` (is a `gh api graphql` call a createIssue, and for which repo), `gh-api-args.ts` (`gh api` flags, `-R`, GraphQL fields), `repo-name.ts` (remote URL / `owner/repo` normalization), `templates.ts` (template paths, GitHub file URLs, `overrideHint`), and `run.ts` (the injectable process runner).
 
 ## Development
 
