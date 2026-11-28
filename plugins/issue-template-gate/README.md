@@ -7,6 +7,7 @@ Make Claude read a repo's GitHub issue templates before it files an issue. A rul
 | Hook | Matcher | Job |
 |---|---|---|
 | `PreToolUse` | `Bash`, GitHub MCP `create_issue` / `issue_write` | Blocks an issue create until every template of the target repo was read this session |
+| `PreToolUse` | `Bash`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | State guard: blocks tool calls that could read or write the gate's own state |
 | `PostToolUse` | `Read`, `Bash`, `WebFetch`, GitHub MCP `get_file_contents` | Records which template files were actually read (successful calls only) |
 | `UserPromptSubmit` | all | Records a one-use override when **the user** types `issue-gate: override` |
 
@@ -60,6 +61,21 @@ issue-gate: override owner/repo
 
 That allows the **next** gated issue create once (for that repo, or any repo if none is named). The override is only used up when the whole tool call is allowed, and concurrent hook runs cannot both use it. The override is recorded only from your own prompt (`UserPromptSubmit`), so Claude cannot grant it to itself.
 
+## State guard
+
+The override is recorded in the session state, so Claude must not be able to write that state itself. `PreToolUse` also denies, before any other check:
+
+- `Write`/`Edit`/`MultiEdit`/`NotebookEdit` whose `file_path`/`notebook_path` resolves into the gate's state: `${CLAUDE_PLUGIN_DATA}`, its tmpdir fallback, or any `issue-template-gate*` path under `~/.claude/plugins/data/`. `~`, `$HOME`, `${HOME}`, `$CLAUDE_PLUGIN_DATA`, relative paths and `..` are resolved first.
+- `Bash` commands, whatever the verb, that mention a protected path (absolute, `~`, `$HOME` or `${HOME}` spelling), the literal `CLAUDE_PLUGIN_DATA`, `plugins/data` together with `issue-template-gate`, or that `cd` into `plugins/data`; and any Bash run from inside the state directory.
+
+Reads are blocked too, since Claude never needs the state. The deny text is:
+
+> Blocked by issue-template-gate: this <Tool> call touches the gate's own state (<detail>). Tool calls that touch the gate's own state are blocked; overrides come only from the user typing `issue-gate: override`. Do not look for another way to reach the state.
+
+It carries no override hint: the user override never unlocks state access. Calls that mention none of these strings pass with no output and no subprocesses. A crash while guarding denies only calls that mention them.
+
+**Known limit:** the guard matches text, so an obfuscated path (built from variables or pieces, base64-decoded, reached through a symlink, written by a script file) can still get past it. The gate targets an agent forgetting the templates, not determined evasion; the user's permission prompt remains the backstop.
+
 ## Prerequisites
 
 - [`bun`](https://bun.sh) on `PATH` — runs the hooks.
@@ -76,6 +92,7 @@ Per-session append-only JSONL in `${CLAUDE_PLUGIN_DATA}/sessions/<session_id>.js
 | Class | File | Owns |
 |---|---|---|
 | `HookApp` | `src/main.ts` | Parse stdin, wire the objects, dispatch by event, fail-closed catch for PreToolUse |
+| `StateGuard` | `src/state-guard.ts` | Deny tool calls that could touch the gate's own state (string/path checks only) |
 | `IssueGate` | `src/gate.ts` | Detect creates → resolve target repo → user override → discover → compare reads → decision |
 | `ReadTracker` | `src/track.ts` | Successful tool call → template reads → session store |
 | `OverrideListener` | `src/override.ts` | `issue-gate: override [owner/repo]` in a user prompt → session store |

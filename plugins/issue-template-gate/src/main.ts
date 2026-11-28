@@ -8,6 +8,7 @@ import { defaultRun, type Run } from './lib/run.ts';
 import { SessionStore } from './lib/session-store.ts';
 import { TemplateDiscovery } from './lib/template-discovery.ts';
 import { OverrideListener } from './override.ts';
+import { guardReason, StateGuard } from './state-guard.ts';
 import { ReadTracker } from './track.ts';
 
 export interface AppOptions {
@@ -17,6 +18,8 @@ export interface AppOptions {
   stateDir: string;
   /** Gate deadline; must stay below the 30 s hook timeout, because a timed-out hook does not block. */
   deadlineMs?: number;
+  /** Environment for the state guard (defaults to process.env). */
+  env?: Record<string, string | undefined>;
 }
 
 export const GATE_DEADLINE_MS = 20_000;
@@ -63,15 +66,28 @@ export class HookApp {
     };
   }
 
+  /** Guard deny output (no override hint: the user override must not unlock state access). */
+  private static guardOutput(reason: string): string {
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
+  }
+
   /** Run one hook invocation. `eventArg` comes from hooks.json argv so a crash still knows the event. */
   async handle(raw: string, eventArg: string | undefined): Promise<string> {
     let event = eventArg;
     // Until detection proves otherwise, a call mentioning "issue" may be a create; a crash then denies.
     let mayBeCreate = /issue/i.test(raw);
+    // Likewise, a call mentioning the state's names may touch the state; a guard crash then denies.
+    const mayTouchState = StateGuard.suspicious(raw);
+    let phase: 'parse' | 'guard' | 'gate' = 'parse';
     try {
       const input = JSON.parse(raw) as HookInput;
       event = input.hook_event_name || eventArg;
       if (event === 'PreToolUse') {
+        phase = 'guard';
+        const guard = StateGuard.fromEnv(this.opts.stateDir, this.opts.env ?? process.env);
+        const blocked = guard.check(input.tool_name ?? '', input.tool_input ?? {}, input.cwd ?? '');
+        if (blocked) return HookApp.guardOutput(blocked);
+        phase = 'gate';
         mayBeCreate = true;
         if (IssueGate.detect(input).length === 0) return '';
         const decision = this.wire(input).gate.decide(input);
@@ -88,8 +104,13 @@ export class HookApp {
       }
       return '';
     } catch (e) {
-      if (event !== 'PreToolUse' || !mayBeCreate) return '';
+      if (event !== 'PreToolUse') return '';
       const msg = e instanceof Error ? e.message : String(e);
+      // Crash while guarding (or unparseable input) that may touch the state: deny, still without the hint.
+      if (mayTouchState && (phase === 'guard' || (phase === 'parse' && !mayBeCreate))) {
+        return HookApp.guardOutput(guardReason('tool', `the guard could not check this call: ${msg}`));
+      }
+      if (phase === 'guard' || !mayBeCreate) return '';
       return HookApp.preToolUseOutput(deny(`Issue-template-gate crashed while checking this command, so it was blocked (fail closed).\nError: ${msg}`, null));
     }
   }
