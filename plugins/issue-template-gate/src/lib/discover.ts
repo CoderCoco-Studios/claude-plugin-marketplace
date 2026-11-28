@@ -20,7 +20,7 @@ export interface DiscoverOk {
   localRoot?: string;
 }
 
-export type DiscoverResult = DiscoverOk | { ok: false; error: string };
+export type DiscoverResult = DiscoverOk | { ok: false; error: string; repoMissing?: true };
 
 // Only gh's own `HTTP 404` counts as "absent". A missing gh binary ("Executable not found")
 // or any other error must not, or discovery would fail open.
@@ -34,7 +34,7 @@ const firstLine = (s: string) => (s.trim().split('\n')[0] ?? '').slice(0, 300);
 export async function discoverRemote(
   repo: string,
   run: Run,
-): Promise<{ ok: true; templates: Template[] } | { ok: false; error: string }> {
+): Promise<{ ok: true; templates: Template[] } | { ok: false; error: string; repoMissing?: true }> {
   const dirCall = run(['gh', 'api', `repos/${repo}/contents/.github/ISSUE_TEMPLATE`]);
   const legacyCalls = LEGACY_PATHS.map((p) => run(['gh', 'api', `repos/${repo}/contents/${p}`, '--jq', '.path']));
   const [dir, ...legacy] = await Promise.all([dirCall, ...legacyCalls]);
@@ -63,8 +63,16 @@ export async function discoverRemote(
       return { ok: false, error: `gh api repos/${repo}/contents/${LEGACY_PATHS[i]} failed: ${firstLine(r.stderr) || `exit ${r.code}`}` };
     }
   }
+  // Everything 404'd: tell "repo has no templates" apart from "repo not found / not visible".
+  if (templates.length === 0) {
+    const r = await run(['gh', 'api', `repos/${repo}`, '--jq', '.full_name']);
+    if (isNotFound(r)) return { ok: false, repoMissing: true, error: repoMissingError(repo) };
+    if (r.code !== 0) return { ok: false, error: `gh api repos/${repo} failed: ${firstLine(r.stderr) || `exit ${r.code}`}` };
+  }
   return { ok: true, templates };
 }
+
+export const repoMissingError = (repo: string) => `repo ${repo} not found or not accessible (private, or a typo?)`;
 
 /** Case-insensitive lookup of a child entry name in a directory. */
 function findChild(dir: string, nameLower: string, kind: 'file' | 'dir'): string | null {
@@ -126,6 +134,8 @@ export async function findLocalCheckout(repo: string, cwd: string, run: Run): Pr
 /** Full discovery for a target repo. */
 export async function discover(repo: string, cwd: string, run: Run): Promise<DiscoverResult> {
   const remote = await discoverRemote(repo, run);
+  // Fail closed: a target repo gh cannot see is an error, not "no templates".
+  if (!remote.ok && remote.repoMissing) return { ok: false, repoMissing: true, error: remote.error };
   if (!remote.ok) {
     const root = await findLocalCheckout(repo, cwd, run);
     const local = root ? listLocalTemplates(root) : [];
@@ -139,6 +149,8 @@ export async function discover(repo: string, cwd: string, run: Run): Promise<Dis
   const [owner, name] = repo.split('/');
   if (name.toLowerCase() === '.github') return { ok: true, source: 'none', templates: [] };
   const org = await discoverRemote(`${owner}/.github`, run);
+  // No org `.github` repo simply means no org-wide templates.
+  if (!org.ok && org.repoMissing) return { ok: true, source: 'none', templates: [] };
   if (!org.ok) return { ok: false, error: `org fallback: ${org.error}` };
   return org.templates.length > 0 ? { ok: true, source: 'org', templates: org.templates } : { ok: true, source: 'none', templates: [] };
 }

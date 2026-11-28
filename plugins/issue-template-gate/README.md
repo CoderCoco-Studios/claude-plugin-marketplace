@@ -16,15 +16,16 @@ Plus one skill, `/file-issue`, on choosing a template and filling it in (section
 
 - `gh issue create` / `gh issue new` (any flags, including `--web`)
 - `gh api … repos/O/R/issues` sent as POST (`-X POST`, or `-f`/`-F`/`--input` without `-X`)
+- `gh api graphql` whose query contains a `createIssue` mutation (query from `-f/-F query=…`, `-F query=@file`, `--input file`, or a heredoc on stdin)
 - GitHub MCP `create_issue`, or `issue_write` with `method: "create"`
 
-The target repo comes from `-R/--repo`, then `GH_REPO=`, then `gh repo view` in the working directory, then the `git remote` URL.
+The target repo comes from `-R/--repo`, then `GH_REPO=`, then `gh repo view` in the working directory, then the `git remote` URL. For a GraphQL `createIssue`, it comes from the `repositoryId` (resolved with a `node(id)` query), then `owner`/`name` variables, then the working directory; a `repositoryId` that cannot be resolved blocks.
 
 ### What counts as a template
 
 `.github/ISSUE_TEMPLATE/*.{md,yml,yaml}` (including `config.yml`), plus the legacy files `.github/ISSUE_TEMPLATE.md`, `ISSUE_TEMPLATE.md`, `docs/ISSUE_TEMPLATE.md`. Matching is case-insensitive.
 
-Templates are discovered from the default branch with `gh api …/contents`. If that fails, a local checkout of the repo under the working directory is used. If the repo has no templates, the org's `O/.github` repo is checked, as GitHub does. Results are cached per session for 10 minutes.
+Templates are discovered from the default branch with `gh api …/contents`. If that fails, a local checkout of the repo under the working directory is used. If the repo has no templates, the org's `O/.github` repo is checked, as GitHub does (an org without a `.github` repo just has no org templates). A target repo that itself 404s (private, no access, or a typo) blocks rather than counting as template-less. Results are cached per session for 10 minutes.
 
 ### What counts as reading
 
@@ -40,6 +41,8 @@ Templates are discovered from the default branch with `gh api …/contents`. If 
 | All templates read | Allowed, with a reminder to fill in the chosen template |
 | Some unread | Blocked; the message lists each unread template with a ready-to-run read command |
 | Discovery failed (network, auth) | Blocked (fails closed), with the cause |
+| Target repo not found or not accessible | Blocked (fails closed) |
+| Target repo could not be determined | Blocked; asks for `-R owner/repo` or GraphQL `owner`/`name` |
 | No templates anywhere | Allowed silently |
 | Hook crashed on a possible issue create | Blocked (fails closed) |
 
@@ -78,6 +81,6 @@ echo '{"session_id":"t","cwd":".","hook_event_name":"PreToolUse","tool_name":"Ba
   | CLAUDE_PLUGIN_DATA=$(mktemp -d) bun run src/main.ts PreToolUse
 ```
 
-## Non-goals (0.1.0)
+## Non-goals
 
-Not gated: `gh api graphql` `createIssue` mutations, issue creation through a browser opened outside `gh`, and other hosts than github.com.
+Not gated: issue creation through a browser opened outside `gh`, and other hosts than github.com.

@@ -12,8 +12,24 @@ export interface Segment {
 
 /** A gated issue create found in a command. `repo` may hold `{owner}/{repo}` placeholders, or be null. */
 export interface IssueCreate {
-  via: 'gh-issue-create' | 'gh-api';
+  via: 'gh-issue-create' | 'gh-api' | 'gh-graphql';
   repo: string | null;
+  /** For `gh api graphql`: where the query and variables come from (resolved by the gate). */
+  graphql?: GraphqlCall;
+}
+
+/** A `gh api graphql` call. Files are not read here (this module stays pure). */
+export interface GraphqlCall {
+  /** Inline query text (from -f/-F query=...), if any. */
+  query: string | null;
+  /** `-F query=@file`. */
+  queryFile: string | null;
+  /** `--input file` (JSON body with query and variables), `-` for stdin. */
+  inputFile: string | null;
+  /** -f/-F key=value fields other than `query`. */
+  vars: Record<string, string>;
+  /** The whole command text, for heredoc bodies the tokenizer splits off. */
+  commandText: string;
 }
 
 /** A local file argument to a read verb, with the effective cwd at that point (tracks `cd`). */
@@ -240,6 +256,10 @@ export function findIssueCreates(cmd: string): IssueCreate[] {
       out.push({ via: 'gh-issue-create', repo: repoFlag(args) ?? seg.env.GH_REPO ?? envRepo });
       continue;
     }
+    if (args[0] === 'api' && parseGhApi(args.slice(1)).endpoint === 'graphql') {
+      out.push({ via: 'gh-graphql', repo: null, graphql: parseGraphql(args.slice(1), cmd) });
+      continue;
+    }
     if (args[0] === 'api') {
       const call = parseGhApi(args.slice(1));
       if (!call.endpoint || effectiveMethod(call) !== 'POST') continue;
@@ -248,6 +268,46 @@ export function findIssueCreates(cmd: string): IssueCreate[] {
     }
   }
   return out;
+}
+
+/** Collect query, query file, input file, and variables from `gh api graphql` args. */
+export function parseGraphql(args: string[], commandText: string): GraphqlCall {
+  const call: GraphqlCall = { query: null, queryFile: null, inputFile: null, vars: {}, commandText };
+  const field = (flag: string, kv: string) => {
+    const eq = kv.indexOf('=');
+    if (eq < 0) return;
+    const key = kv.slice(0, eq);
+    const val = kv.slice(eq + 1);
+    const typed = flag === '-F' || flag === '--field';
+    if (key === 'query') {
+      if (typed && val.startsWith('@')) call.queryFile = val.slice(1);
+      else call.query = val;
+    } else call.vars[key] = val;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a.startsWith('--') && a.includes('=')) {
+      const name = a.slice(0, a.indexOf('='));
+      const val = a.slice(a.indexOf('=') + 1);
+      if (name === '--input') call.inputFile = val;
+      else if (name === '--field' || name === '--raw-field') field(name, val);
+      continue;
+    }
+    if (/^-[fF]./.test(a)) {
+      field(a.slice(0, 2), a.slice(2));
+      continue;
+    }
+    if (a === '-f' || a === '-F' || a === '--field' || a === '--raw-field') {
+      field(a, args[++i] ?? '');
+      continue;
+    }
+    if (a === '--input') {
+      call.inputFile = args[++i] ?? null;
+      continue;
+    }
+    if (GH_API_VALUE_FLAGS.has(a)) i++;
+  }
+  return call;
 }
 
 /** Find template reads in a Bash command: local file args of read verbs, gh api contents, curl/wget raw URLs. */

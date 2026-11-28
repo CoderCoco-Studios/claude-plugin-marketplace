@@ -20,7 +20,7 @@ test('discoverRemote: dir listing + legacy files; 404 is empty, other errors fai
       { repo: 'o/r', path: 'ISSUE_TEMPLATE.md' },
     ],
   });
-  expect(await discoverRemote('o/r', fakeRun({}))).toEqual({ ok: true, templates: [] });
+  expect(await discoverRemote('o/r', fakeRun({ 'gh api repos/o/r': ok('o/r') }))).toEqual({ ok: true, templates: [] });
   const bad = await discoverRemote('o/r', fakeRun({ 'gh api repos/o/r/contents/.github/ISSUE_TEMPLATE': fail('HTTP 401: Bad credentials') }));
   expect(bad.ok).toBe(false);
   if (!bad.ok) expect(bad.error).toContain('Bad credentials');
@@ -41,9 +41,18 @@ test('discover: remote templates win', async () => {
 });
 
 test('discover: falls back to the org .github repo when the repo has none', async () => {
-  const run = fakeRun({ 'gh api repos/o/.github/contents/.github/ISSUE_TEMPLATE': listing('o/.github', ['bug.yml']) });
+  const run = fakeRun({ 'gh api repos/o/r': ok('o/r'), 'gh api repos/o/.github/contents/.github/ISSUE_TEMPLATE': listing('o/.github', ['bug.yml']) });
   expect(await discover('o/r', '/nowhere', run)).toEqual({ ok: true, source: 'org', templates: [{ repo: 'o/.github', path: '.github/ISSUE_TEMPLATE/bug.yml' }] });
-  expect(await discover('o/r', '/nowhere', fakeRun({}))).toEqual({ ok: true, source: 'none', templates: [] });
+  // The org `.github` repo 404s entirely: that just means no org templates → allow.
+  expect(await discover('o/r', '/nowhere', fakeRun({ 'gh api repos/o/r': ok('o/r') }))).toEqual({ ok: true, source: 'none', templates: [] });
+});
+
+test('discover: a target repo that 404s is a failure (fail closed), not "no templates"', async () => {
+  const d = await discover('o/typo', '/nowhere', fakeRun({}));
+  expect(d).toEqual({ ok: false, repoMissing: true, error: 'repo o/typo not found or not accessible (private, or a typo?)' });
+  // Repo existence check failing for another reason is also a failure.
+  const e = await discoverRemote('o/r', fakeRun({ 'gh api repos/o/r': fail('HTTP 502: Bad Gateway') }));
+  expect(e.ok).toBe(false);
 });
 
 test('discover: remote failure falls back to a local checkout of that repo', async () => {
