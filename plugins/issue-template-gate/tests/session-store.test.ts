@@ -1,12 +1,23 @@
 import { expect, test } from 'bun:test';
 import { appendFileSync, existsSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { appendEvents, loadEvents, matchOverride, prune, sessionFile, stateDir } from '../src/lib/state.ts';
+import { SessionStore, type StateEvent } from '../src/lib/session-store.ts';
+
+const store = (dir: string, id: string) => new SessionStore(dir, id);
+const sessionFile = (dir: string, id: string) => store(dir, id).file;
+const appendEvents = (dir: string, id: string, ev: StateEvent[]) => store(dir, id).append(ev);
+const loadEvents = (dir: string, id: string) => store(dir, id).events();
+/** A store whose file holds exactly `ev`, for override matching. */
+function matchOverride(ev: StateEvent[], repo: string | null) {
+  const s = store(tmp(), 'm');
+  s.append(ev);
+  return s.matchOverride(repo);
+}
 import { tmp } from './helpers.ts';
 
 test('stateDir uses CLAUDE_PLUGIN_DATA, else tmpdir', () => {
-  expect(stateDir({ CLAUDE_PLUGIN_DATA: '/d' })).toBe('/d/sessions');
-  expect(stateDir({})).toContain('issue-template-gate');
+  expect(SessionStore.dirFromEnv({ CLAUDE_PLUGIN_DATA: '/d' })).toBe('/d/sessions');
+  expect(SessionStore.dirFromEnv({})).toContain('issue-template-gate');
 });
 
 test('append/load round-trip, skipping corrupt lines; session id is sanitized', () => {
@@ -26,10 +37,10 @@ test('prune deletes sessions older than 7 days only', () => {
   const now = Date.now();
   const eightDays = (now - 8 * 864e5) / 1000;
   utimesSync(sessionFile(dir, 'old'), eightDays, eightDays);
-  prune(dir, now);
+  SessionStore.prune(dir, now);
   expect(existsSync(sessionFile(dir, 'old'))).toBe(false);
   expect(existsSync(sessionFile(dir, 'new'))).toBe(true);
-  prune(join(dir, 'missing'), now); // no throw
+  SessionStore.prune(join(dir, 'missing'), now); // no throw
 });
 
 test('matchOverride prefers repo-specific, falls back to generic, skips consumed', () => {
@@ -41,4 +52,21 @@ test('matchOverride prefers repo-specific, falls back to generic, skips consumed
   expect(matchOverride(ev, 'x/y')?.id).toBe('g');
   expect(matchOverride([...ev, { t: 'consume', id: 'g', ts: 3 }], 'x/y')).toBeNull();
   expect(matchOverride([ev[1]], null)).toBeNull();
+});
+
+test('takeOverride consumes once; readKeys normalizes; cachedDiscovery honours the TTL', () => {
+  const t = { now: 1000 };
+  const dir = tmp();
+  const s = new SessionStore(dir, 'x', () => t.now);
+  s.addOverride(null);
+  s.addReads([{ repo: 'O/R', path: './.github/ISSUE_TEMPLATE/Bug.yml' }]);
+  s.saveDiscovery('o/r', { ok: true, source: 'none', templates: [] });
+  // A fresh store over the same file sees the same state.
+  const s2 = new SessionStore(dir, 'x', () => t.now);
+  expect(s2.takeOverride('a/b')).toBe(true);
+  expect(s2.takeOverride('a/b')).toBe(false);
+  expect(s2.readKeys().has('o/r|.github/issue_template/bug.yml')).toBe(true);
+  expect(s2.cachedDiscovery('O/R', 500)).toEqual({ ok: true, source: 'none', templates: [] });
+  t.now += 600;
+  expect(s2.cachedDiscovery('o/r', 500)).toBeNull();
 });

@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 import { realpathSync } from 'node:fs';
-import { discover, discoverRemote, listLocalTemplates } from '../src/lib/discover.ts';
+import { GitHubCli } from '../src/lib/github-cli.ts';
+import type { Run } from '../src/lib/run.ts';
+import { TemplateDiscovery } from '../src/lib/template-discovery.ts';
+
+const discovery = (run: Run, cwd = '/nowhere') => new TemplateDiscovery(new GitHubCli(run), run, cwd);
+const discoverRemote = (repo: string, run: Run) => discovery(run).remote(repo);
+const discover = (repo: string, cwd: string, run: Run) => discovery(run, cwd).discover(repo);
+const listLocalTemplates = (root: string) => TemplateDiscovery.listLocal(root);
 import { defaultRun } from '../src/lib/run.ts';
 import { BUG_YML, CONFIG_YML, fail, fakeRun, fixtureRepo, ok, tmp } from './helpers.ts';
 

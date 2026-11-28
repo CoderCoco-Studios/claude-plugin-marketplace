@@ -1,16 +1,102 @@
-// PostToolUse: record template reads. PostToolUse fires only on success, so failed reads never count.
+// ReadTracker: the PostToolUse side. Turns a successful tool call (Read, Bash, WebFetch, GitHub
+// MCP get_file_contents) into template reads and records them. PostToolUse fires only on success.
 
-import type { Deps, HookInput } from './gate.ts';
-import { readTargets } from './lib/read-targets.ts';
-import { appendEvents, type StateEvent } from './lib/state.ts';
+import { dirname, isAbsolute, resolve } from 'node:path';
+import { BashCommand } from './lib/bash-command.ts';
+import { GitCheckout } from './lib/git-checkout.ts';
+import type { GitHubCli } from './lib/github-cli.ts';
+import { resolvePlaceholders } from './lib/repo-name.ts';
+import type { Run } from './lib/run.ts';
+import type { SessionStore } from './lib/session-store.ts';
+import { isTemplatePath, parseGithubFileUrl } from './lib/templates.ts';
 
-export async function track(input: HookInput, deps: Deps): Promise<number> {
-  const targets = await readTargets(
-    { tool_name: input.tool_name ?? '', tool_input: input.tool_input ?? {}, cwd: input.cwd },
-    deps.run,
-  );
-  const ts = deps.now();
-  const events: StateEvent[] = targets.map((t) => ({ t: 'read', repo: t.repo, path: t.path, ts }));
-  appendEvents(deps.stateDir, input.session_id, events);
-  return events.length;
+export interface ReadTarget {
+  repo: string;
+  path: string;
+}
+
+export interface ToolCall {
+  tool_name: string;
+  tool_input: Record<string, unknown>;
+  cwd: string;
+}
+
+const GLOB_CHARS = /[*?[]/;
+
+export class ReadTracker {
+  constructor(
+    private readonly store: SessionStore,
+    private readonly gh: GitHubCli,
+    private readonly run: Run,
+  ) {}
+
+  /** Record the template reads of one successful tool call; returns how many. */
+  async track(call: ToolCall): Promise<number> {
+    const targets = await this.targets(call);
+    this.store.addReads(targets);
+    return targets.length;
+  }
+
+  /** All template reads represented by one successful tool call. */
+  async targets(call: ToolCall): Promise<ReadTarget[]> {
+    const input = call.tool_input ?? {};
+    const name = call.tool_name;
+
+    if (name === 'Read') {
+      const fp = typeof input.file_path === 'string' ? input.file_path : null;
+      return fp ? this.localFileReads(resolve(call.cwd, fp)) : [];
+    }
+    if (name === 'WebFetch') {
+      const hit = typeof input.url === 'string' ? parseGithubFileUrl(input.url) : null;
+      return hit ? [hit] : [];
+    }
+    if (/^mcp__.*github.*__get_file_contents$/.test(name)) {
+      const { owner, repo, path } = input as Record<string, unknown>;
+      if (typeof owner !== 'string' || typeof repo !== 'string' || typeof path !== 'string') return [];
+      return isTemplatePath(path) ? [{ repo: `${owner}/${repo}`, path }] : [];
+    }
+    if (name === 'Bash') return this.bashReads(typeof input.command === 'string' ? input.command : '', call.cwd);
+    return [];
+  }
+
+  private async bashReads(command: string, cwd: string): Promise<ReadTarget[]> {
+    const { files, remote } = new BashCommand(command).templateReads(cwd);
+    const out: ReadTarget[] = [];
+    // Only touch git for args that could be templates once resolved.
+    for (const f of files) {
+      for (const abs of ReadTracker.expandArg(f.cwd, f.arg)) {
+        if (!/issue_template/i.test(abs)) continue;
+        out.push(...(await this.localFileReads(abs)));
+      }
+    }
+    let defRepo: Promise<string | null> | null = null;
+    const fallback = () => (defRepo ??= new GitCheckout(this.run, cwd).defaultRepo(this.gh));
+    for (const r of remote) {
+      if (!isTemplatePath(r.path)) continue;
+      const repo = await resolvePlaceholders(r.repo, fallback);
+      if (repo) out.push({ repo, path: r.path });
+    }
+    return out;
+  }
+
+  /** A local absolute file → reads under every GitHub remote of its checkout, if it is a template. */
+  async localFileReads(file: string): Promise<ReadTarget[]> {
+    const checkout = new GitCheckout(this.run, dirname(file));
+    const loc = await checkout.relativePath(file);
+    if (!loc || !isTemplatePath(loc.rel)) return [];
+    return (await checkout.githubRepos()).map((repo) => ({ repo, path: loc.rel }));
+  }
+
+  /** Expand a shell glob against `cwd`. Non-globs are returned resolved as-is. */
+  static expandArg(cwd: string, arg: string): string[] {
+    if (!GLOB_CHARS.test(arg)) return [resolve(cwd, arg)];
+    const abs = isAbsolute(arg);
+    const base = abs ? '/' : cwd;
+    const pattern = abs ? arg.replace(/^\/+/, '') : arg;
+    try {
+      return [...new Bun.Glob(pattern).scanSync({ cwd: base, dot: true, onlyFiles: true })].map((p) => resolve(base, p));
+    } catch {
+      return [];
+    }
+  }
 }

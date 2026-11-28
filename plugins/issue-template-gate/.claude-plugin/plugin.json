@@ -1,7 +1,7 @@
 {
   "name": "issue-template-gate",
   "description": "Block GitHub issue creation (gh issue create, gh api POST issues, gh api graphql createIssue, GitHub MCP create) until Claude has read every issue template of the target repo this session. Bun/TS hooks; fails closed; the user can override once with `issue-gate: override`.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": {
     "name": "CoderCoco"
   },

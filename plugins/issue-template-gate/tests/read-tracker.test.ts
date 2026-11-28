@@ -1,9 +1,14 @@
 import { expect, test } from 'bun:test';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { expandArg, readTargets } from '../src/lib/read-targets.ts';
-import { defaultRun } from '../src/lib/run.ts';
-import { BUG_YML, CONFIG_YML, fakeRun, fixtureRepo, ok } from './helpers.ts';
+import { GitHubCli } from '../src/lib/github-cli.ts';
+import { defaultRun, type Run } from '../src/lib/run.ts';
+import { SessionStore } from '../src/lib/session-store.ts';
+import { ReadTracker, type ToolCall } from '../src/track.ts';
+
+const readTargets = (call: ToolCall, run: Run) => new ReadTracker(new SessionStore(tmp(), 's'), new GitHubCli(run), run).targets(call);
+const expandArg = ReadTracker.expandArg;
+import { BUG_YML, CONFIG_YML, fakeRun, fixtureRepo, ok, tmp } from './helpers.ts';
 
 const fork = () =>
   realpathSync(

@@ -68,6 +68,24 @@ That allows the **next** gated issue create once (for that repo, or any repo if 
 
 Per-session append-only JSONL in `${CLAUDE_PLUGIN_DATA}/sessions/<session_id>.jsonl` (a tmpdir fallback if unset). Files older than 7 days are pruned. Subagents share the parent's `session_id`, so their reads count too.
 
+## Architecture
+
+`src/main.ts` is the hook entry point; each hook run builds one small object graph with its dependencies passed through constructors.
+
+| Class | File | Owns |
+|---|---|---|
+| `HookApp` | `src/main.ts` | Parse stdin, wire the objects, dispatch by event, fail-closed catch for PreToolUse |
+| `IssueGate` | `src/gate.ts` | Detect creates → resolve target repo → user override → discover → compare reads → decision |
+| `ReadTracker` | `src/track.ts` | Successful tool call → template reads → session store |
+| `OverrideListener` | `src/override.ts` | `issue-gate: override [owner/repo]` in a user prompt → session store |
+| `TemplateDiscovery` | `src/lib/template-discovery.ts` | Remote → local checkout → org `.github` fallback; repo-404 handling |
+| `SessionStore` | `src/lib/session-store.ts` | Per-session JSONL: reads, overrides, consumption, discovery cache, pruning |
+| `GitHubCli` | `src/lib/github-cli.ts` | Every `gh` call (contents, repo existence, `repo view`, GraphQL `node(id)`) |
+| `GitCheckout` | `src/lib/git-checkout.ts` | Toplevel, GitHub remotes, repo-relative paths, default repo |
+| `BashCommand` | `src/lib/bash-command.ts` | One Bash command: gated creates (incl. GraphQL), template reads, `GH_REPO` |
+
+Small pure modules: `shell-tokenizer.ts` (word/segment splitting), `gh-api-args.ts` (`gh api` flags, `-R`, GraphQL fields), `repo-name.ts` (remote URL / `owner/repo` normalization), `templates.ts` (template paths, GitHub file URLs, `overrideHint`), and `run.ts` (the injectable process runner).
+
 ## Development
 
 ```bash

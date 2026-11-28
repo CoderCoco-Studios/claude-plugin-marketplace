@@ -1,5 +1,10 @@
 import { expect, test } from 'bun:test';
-import { effectiveMethod, findIssueCreates, findReads, ghRepoEnv, parseGhApi, repoFlag, tokenize } from '../src/lib/bash-parse.ts';
+import { BashCommand } from '../src/lib/bash-command.ts';
+import { effectiveMethod, parseGhApi, repoFlag } from '../src/lib/gh-api-args.ts';
+import { tokenize } from '../src/lib/shell-tokenizer.ts';
+
+const findIssueCreates = (cmd: string) => new BashCommand(cmd).issueCreates();
+const findReads = (cmd: string, cwd: string) => new BashCommand(cmd).templateReads(cwd);
 
 test('tokenize handles quotes, escapes, operators, comments, redirections', () => {
   expect(tokenize(`echo 'a b' "c \\"d\\"" e\\ f`)).toEqual([['echo', 'a b', 'c "d"', 'e f']]);
@@ -39,12 +44,12 @@ test('gh api POST to issues is gated', () => {
   expect(findIssueCreates('gh api -XPOST https://api.github.com/repos/o/r/issues')[0].repo).toBe('o/r');
 });
 
-test('parseGhApi / effectiveMethod / repoFlag / ghRepoEnv', () => {
+test('parseGhApi / effectiveMethod / repoFlag / BashCommand.ghRepoEnv', () => {
   expect(parseGhApi(['-H', 'Accept: x', 'repos/o/r/contents/a', '--jq', '.content'])).toEqual({ endpoint: 'repos/o/r/contents/a', method: null, hasFields: false });
   expect(effectiveMethod({ endpoint: 'x', method: null, hasFields: true })).toBe('POST');
   expect(effectiveMethod({ endpoint: 'x', method: 'put', hasFields: false })).toBe('PUT');
   expect(repoFlag(['--title', 'x'])).toBeNull();
-  expect(ghRepoEnv('ls')).toBeNull();
+  expect(new BashCommand('ls').ghRepoEnv()).toBeNull();
 });
 
 test('findReads: read verbs, cd tracking, ls/find ignored', () => {

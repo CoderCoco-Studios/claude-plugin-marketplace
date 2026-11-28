@@ -1,59 +1,88 @@
-// Hook entry point. Reads the hook JSON from stdin and dispatches on the event.
-// PreToolUse fails closed (any error → deny with override hint); the other events fail silent.
+// HookApp: the hook entry point. Parses stdin, builds the object graph once, and dispatches on the
+// event. PreToolUse fails closed (any error on a possible issue create → deny with the override
+// hint); PostToolUse and UserPromptSubmit fail silent.
 
-import { deny, detectCreates, gate, type Deps, type HookInput } from './gate.ts';
-import { defaultRun } from './lib/run.ts';
-import { prune, stateDir } from './lib/state.ts';
-import { override } from './override.ts';
-import { track } from './track.ts';
+import { deny, type GateDecision, type HookInput, IssueGate } from './gate.ts';
+import { GitHubCli } from './lib/github-cli.ts';
+import { defaultRun, type Run } from './lib/run.ts';
+import { SessionStore } from './lib/session-store.ts';
+import { TemplateDiscovery } from './lib/template-discovery.ts';
+import { OverrideListener } from './override.ts';
+import { ReadTracker } from './track.ts';
 
-export function defaultDeps(): Deps {
-  return { run: defaultRun, now: () => Date.now(), stateDir: stateDir() };
+export interface AppOptions {
+  run: Run;
+  now: () => number;
+  /** Sessions directory (normally `${CLAUDE_PLUGIN_DATA}/sessions`). */
+  stateDir: string;
 }
 
-/** Hook stdout for a PreToolUse decision; empty string for pass-through. */
-export function preToolUseOutput(d: Awaited<ReturnType<typeof gate>>): string {
-  if (!d) return '';
-  if (d.decision === 'deny') {
-    return JSON.stringify({
-      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.reason },
-    });
+export class HookApp {
+  constructor(private readonly opts: AppOptions) {}
+
+  /** Options from the process environment. */
+  static fromEnv(env: Record<string, string | undefined> = process.env): HookApp {
+    return new HookApp({ run: defaultRun, now: () => Date.now(), stateDir: SessionStore.dirFromEnv(env) });
   }
-  // No permissionDecision: an explicit "allow" would bypass the user's permission prompt.
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: d.context } });
-}
 
-/** Run one hook invocation. `eventArg` comes from hooks.json argv so a crash still knows the event. */
-export async function runHook(raw: string, eventArg: string | undefined, deps: Deps): Promise<string> {
-  let event = eventArg;
-  // Until detection proves otherwise, a call mentioning "issue" may be a create; a crash then denies.
-  let mayBeCreate = /issue/i.test(raw);
-  try {
-    const input = JSON.parse(raw) as HookInput;
-    event = input.hook_event_name || eventArg;
-    if (event === 'PreToolUse') {
-      mayBeCreate = true;
-      if (detectCreates(input).length === 0) return '';
-      return preToolUseOutput(await gate(input, deps));
+  /** Hook stdout for a PreToolUse decision; empty string for pass-through. */
+  static preToolUseOutput(d: GateDecision): string {
+    if (!d) return '';
+    if (d.decision === 'deny') {
+      return JSON.stringify({
+        hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: d.reason },
+      });
     }
+    // No permissionDecision: an explicit "allow" would bypass the user's permission prompt.
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: d.context } });
+  }
+
+  /** Build the collaborators for one hook input. */
+  wire(input: HookInput) {
+    const { run, now, stateDir } = this.opts;
+    const gh = new GitHubCli(run);
+    const store = new SessionStore(stateDir, input.session_id, now);
+    return {
+      store,
+      gate: new IssueGate(gh, new TemplateDiscovery(gh, run, input.cwd), store, run),
+      tracker: new ReadTracker(store, gh, run),
+      overrides: new OverrideListener(store),
+    };
+  }
+
+  /** Run one hook invocation. `eventArg` comes from hooks.json argv so a crash still knows the event. */
+  async handle(raw: string, eventArg: string | undefined): Promise<string> {
+    let event = eventArg;
+    // Until detection proves otherwise, a call mentioning "issue" may be a create; a crash then denies.
+    let mayBeCreate = /issue/i.test(raw);
     try {
-      prune(deps.stateDir, deps.now());
-      if (event === 'PostToolUse') await track(input, deps);
-      else if (event === 'UserPromptSubmit') override(input, deps);
-    } catch {
-      // fail silent: tracking/override errors must never disturb the session
+      const input = JSON.parse(raw) as HookInput;
+      event = input.hook_event_name || eventArg;
+      if (event === 'PreToolUse') {
+        mayBeCreate = true;
+        if (IssueGate.detect(input).length === 0) return '';
+        return HookApp.preToolUseOutput(await this.wire(input).gate.decide(input));
+      }
+      try {
+        SessionStore.prune(this.opts.stateDir, this.opts.now());
+        const app = this.wire(input);
+        if (event === 'PostToolUse') {
+          await app.tracker.track({ tool_name: input.tool_name ?? '', tool_input: input.tool_input ?? {}, cwd: input.cwd });
+        } else if (event === 'UserPromptSubmit') app.overrides.onPrompt(input.prompt ?? '');
+      } catch {
+        // fail silent: tracking/override errors must never disturb the session
+      }
+      return '';
+    } catch (e) {
+      if (event !== 'PreToolUse' || !mayBeCreate) return '';
+      const msg = e instanceof Error ? e.message : String(e);
+      return HookApp.preToolUseOutput(deny(`Issue-template-gate crashed while checking this command, so it was blocked (fail closed).\nError: ${msg}`, null));
     }
-    return '';
-  } catch (e) {
-    if (event !== 'PreToolUse' || !mayBeCreate) return '';
-    const msg = e instanceof Error ? e.message : String(e);
-    return preToolUseOutput(deny(`Issue-template-gate crashed while checking this command, so it was blocked (fail closed).\nError: ${msg}`, null));
   }
 }
 
 if (import.meta.main) {
-  const raw = await Bun.stdin.text();
-  const out = await runHook(raw, process.argv[2], defaultDeps());
+  const out = await HookApp.fromEnv().handle(await Bun.stdin.text(), process.argv[2]);
   if (out) process.stdout.write(out + '\n');
   process.exit(0);
 }
