@@ -1,0 +1,83 @@
+# issue-template-gate
+
+Make Claude read a repo's GitHub issue templates before it files an issue. A rule only reminds; this plugin enforces it with hooks.
+
+## What it does
+
+| Hook | Matcher | Job |
+|---|---|---|
+| `PreToolUse` | `Bash`, GitHub MCP `create_issue` / `issue_write` | Blocks an issue create until every template of the target repo was read this session |
+| `PostToolUse` | `Read`, `Bash`, `WebFetch`, GitHub MCP `get_file_contents` | Records which template files were actually read (successful calls only) |
+| `UserPromptSubmit` | all | Records a one-use override when **the user** types `issue-gate: override` |
+
+Plus one skill, `/file-issue`, on choosing a template and filling it in (sections, required fields, labels, assignees, title prefix).
+
+### Gated calls
+
+- `gh issue create` / `gh issue new` (any flags, including `--web`)
+- `gh api … repos/O/R/issues` sent as POST (`-X POST`, or `-f`/`-F`/`--input` without `-X`)
+- GitHub MCP `create_issue`, or `issue_write` with `method: "create"`
+
+The target repo comes from `-R/--repo`, then `GH_REPO=`, then `gh repo view` in the working directory, then the `git remote` URL.
+
+### What counts as a template
+
+`.github/ISSUE_TEMPLATE/*.{md,yml,yaml}` (including `config.yml`), plus the legacy files `.github/ISSUE_TEMPLATE.md`, `ISSUE_TEMPLATE.md`, `docs/ISSUE_TEMPLATE.md`. Matching is case-insensitive.
+
+Templates are discovered from the default branch with `gh api …/contents`. If that fails, a local checkout of the repo under the working directory is used. If the repo has no templates, the org's `O/.github` repo is checked, as GitHub does. Results are cached per session for 10 minutes.
+
+### What counts as reading
+
+- `Read` of a template in a checkout — recorded for **every** GitHub remote of that checkout, so reading a fork counts for upstream.
+- `cat`/`head`/`tail`/`less`/`more`/`bat`/`sed`/`awk`/`jq`/`yq`/`base64` on template paths (globs like `cat .github/ISSUE_TEMPLATE/*` are expanded). `ls` and `find` don't count.
+- `gh api repos/O/R/contents/<path>` (also with `{owner}/{repo}`), `curl`/`wget` of `raw.githubusercontent.com` URLs.
+- `WebFetch` of `github.com/O/R/blob/…` or raw URLs; GitHub MCP `get_file_contents`.
+
+## Decisions
+
+| Situation | Result |
+|---|---|
+| All templates read | Allowed, with a reminder to fill in the chosen template |
+| Some unread | Blocked; the message lists each unread template with a ready-to-run read command |
+| Discovery failed (network, auth) | Blocked (fails closed), with the cause |
+| No templates anywhere | Allowed silently |
+| Hook crashed on a possible issue create | Blocked (fails closed) |
+
+Allowed creates never set `permissionDecision: allow`, so your normal permission prompts still apply.
+
+## Override
+
+Every block ends with the same hint. If you want to skip the check, reply:
+
+```
+issue-gate: override
+issue-gate: override owner/repo
+```
+
+That allows the **next** gated issue create once (for that repo, or any repo if none is named). The override is recorded only from your own prompt (`UserPromptSubmit`), so Claude cannot grant it to itself.
+
+## Prerequisites
+
+- [`bun`](https://bun.sh) on `PATH` — runs the hooks.
+- [`gh`](https://cli.github.com), authenticated — for template discovery. Without it, the gate falls back to a local checkout, then blocks.
+
+## State
+
+Per-session append-only JSONL in `${CLAUDE_PLUGIN_DATA}/sessions/<session_id>.jsonl` (a tmpdir fallback if unset). Files older than 7 days are pruned. Subagents share the parent's `session_id`, so their reads count too.
+
+## Development
+
+```bash
+cd plugins/issue-template-gate && bun test
+```
+
+No npm dependencies. `gh`/`git` calls go through an injectable runner so tests never hit the network. To try a hook by hand:
+
+```bash
+echo '{"session_id":"t","cwd":".","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"gh issue create -R cli/cli"}}' \
+  | CLAUDE_PLUGIN_DATA=$(mktemp -d) bun run src/main.ts PreToolUse
+```
+
+## Non-goals (0.1.0)
+
+Not gated: `gh api graphql` `createIssue` mutations, issue creation through a browser opened outside `gh`, and other hosts than github.com.

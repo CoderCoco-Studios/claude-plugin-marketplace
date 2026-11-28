@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A community marketplace of Claude Code plugins, served as a GitHub Pages site. There is no build system or test suite — the repo is pure content (JSON manifests, Markdown skill files, and a static `index.html`).
+A community marketplace of Claude Code plugins, served as a GitHub Pages site. There is no build system or repo-wide test suite — the repo is mostly content (JSON manifests, Markdown skill files, and a static `index.html`). Some plugins ship Bun/TypeScript scripts or hooks with their own `bun:test` tests (`pr-watch`, `issue-template-gate`); run `bun test` in that plugin's directory after changing them.
 
 ## Repository layout
 

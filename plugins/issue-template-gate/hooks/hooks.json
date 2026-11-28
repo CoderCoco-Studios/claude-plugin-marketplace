@@ -1,0 +1,27 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|mcp__.*github.*__(create_issue|issue_write))$",
+        "hooks": [
+          { "type": "command", "command": "bun", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/src/main.ts", "PreToolUse"], "timeout": 30 }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Read|Bash|WebFetch|mcp__.*github.*__get_file_contents)$",
+        "hooks": [
+          { "type": "command", "command": "bun", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/src/main.ts", "PostToolUse"], "timeout": 30 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bun", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/src/main.ts", "UserPromptSubmit"], "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

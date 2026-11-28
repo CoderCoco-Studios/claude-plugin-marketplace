@@ -37,6 +37,13 @@
       "author": { "name": "CoderCoco" },
       "source": "./plugins/model-skills",
       "license": "MIT"
+    },
+    {
+      "name": "issue-template-gate",
+      "description": "Block GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a /file-issue skill for filling templates in.",
+      "author": { "name": "CoderCoco" },
+      "source": "./plugins/issue-template-gate",
+      "license": "MIT"
     }
   ]
 }
