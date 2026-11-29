@@ -17,10 +17,84 @@ const ASSIGNMENTS = String.raw`(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s
 const POSITION = String.raw`(?:^|[;|(\n]|&&)[ \t]*` + ASSIGNMENTS;
 
 /** `git push` or `git -C <path> push` at a command position; group 1 is the `<path>` as written. */
-const PUSH = new RegExp(POSITION + String.raw`git(?:\s+-C\s+("[^"]*"|'[^']*'|\S+))?\s+push(?=$|[\s;&|)])`, 'm');
+const PUSH = new RegExp(POSITION + String.raw`git(?:\s+-C\s+("[^"]*"|'[^']*'|\S+))?\s+push(?=$|[\s;&|)])`, 'md');
 
 /** `gh pr create|merge|checks|ready` at a command position. */
 const GH_PR = new RegExp(POSITION + String.raw`gh\s+pr\s+(?:create|merge|checks|ready)(?=$|[\s;&|)])`, 'm');
+
+const HEREDOC = /^<<-?[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/;
+
+/**
+ * Returns `command` with text that cannot start a command replaced by `_`: the inside of
+ * quoted strings (except `$( … )` inside double quotes, which runs), backslash-escaped
+ * characters, and heredoc bodies. Same length as the input, so match offsets map back. Pure.
+ * @spec PRW-WAIT-086
+ */
+export function maskInert(command: string): string {
+  const out = command.split('');
+  const n = command.length;
+  const heredocs: string[] = [];
+  const mask = (from: number, to: number) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = '_';
+  };
+
+  let i = 0;
+  while (i < n) {
+    const ch = command[i];
+    if (ch === '\\') {
+      mask(i + 1, i + 2);
+      i += 2;
+    } else if (ch === "'") {
+      const end = command.indexOf("'", i + 1);
+      const stop = end === -1 ? n : end;
+      mask(i + 1, stop);
+      i = stop + 1;
+    } else if (ch === '"') {
+      let j = i + 1;
+      while (j < n && command[j] !== '"') {
+        if (command[j] === '\\') {
+          mask(j, j + 2);
+          j += 2;
+        } else if (command[j] === '$' && command[j + 1] === '(') {
+          // Command substitution runs even inside double quotes: leave it visible.
+          let depth = 0;
+          for (; j < n; j++) {
+            if (command[j] === '(') depth++;
+            else if (command[j] === ')' && --depth === 0) break;
+          }
+          j++;
+        } else {
+          mask(j, j + 1);
+          j++;
+        }
+      }
+      i = j + 1;
+    } else if (ch === '<' && command[i + 1] === '<' && command[i + 2] !== '<') {
+      const m = HEREDOC.exec(command.slice(i));
+      if (m) heredocs.push(m[2]!);
+      i += m ? m[0].length : 2;
+    } else if (ch === '\n' && heredocs.length > 0) {
+      // Heredoc bodies start on the next line and run to a line holding only the delimiter.
+      let j = i + 1;
+      for (const delim of heredocs) {
+        while (j < n) {
+          const nl = command.indexOf('\n', j);
+          const end = nl === -1 ? n : nl;
+          const done = command.slice(j, end).replace(/^\t+/, '') === delim;
+          if (!done) mask(j, end);
+          j = end + 1;
+          if (done) break;
+        }
+      }
+      heredocs.length = 0;
+      // Resume after the delimiter line; its newline stays in `out`, so the next line is a command position.
+      i = j;
+    } else {
+      i++;
+    }
+  }
+  return out.join('');
+}
 
 /**
  * The reminder for a Bash command, or null when the hook should stay silent. Pure.
@@ -32,8 +106,10 @@ export function reminderFor(command: string, scriptPath: string): string | null 
   // Don't nag when the command already runs pr-wait.
   if (command.includes('pr-wait')) return null;
 
-  const push = PUSH.exec(command);
-  if (!push && !GH_PR.test(command)) return null;
+  // Match on the masked text so separators inside quotes or heredocs don't count.
+  const masked = maskInert(command);
+  const push = PUSH.exec(masked);
+  if (!push && !GH_PR.test(masked)) return null;
 
   let msg =
     "Before waiting on this PR's CI (and after merging a PR, for the other open PRs touching the same files): " +
@@ -43,7 +119,8 @@ export function reminderFor(command: string, scriptPath: string): string | null 
     'Do not hand-roll a gh pr checks wait loop.';
   if (push) {
     // rev-parse in the same repo the push ran in (the -C path kept as written, quotes included).
-    const git = push[1] ? `git -C ${push[1]}` : 'git';
+    const span = push.indices?.[1];
+    const git = span ? `git -C ${command.slice(span[0], span[1])}` : 'git';
     msg +=
       ` After this git push, pass --sha $(${git} rev-parse HEAD) so pr-wait waits for the new head instead of reading the previous commit's checks.`;
   }

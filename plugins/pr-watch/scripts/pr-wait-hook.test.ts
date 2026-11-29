@@ -91,6 +91,32 @@ test('does not fire on trigger phrases that are not at a command position', () =
   }
 });
 
+/** @spec PRW-WAIT-086 */
+test('separators inside quoted text or heredoc bodies are not command positions', () => {
+  for (const cmd of [
+    'git commit -m "done; git push origin feature"',
+    "git commit -m 'wip && gh pr create later'",
+    'git commit -m "a \\" ; git push"',
+    "cat <<'EOF' > f\ngit push\nEOF",
+    'cat <<-EOF > f\n\tx; gh pr create\n\tEOF',
+  ]) {
+    expect(reminderFor(cmd, SCRIPT)).toBeNull();
+  }
+});
+
+/** @spec PRW-WAIT-086 */
+test('real separators still fire after quoted text and heredocs', () => {
+  for (const cmd of [
+    'git status; git push origin feature',
+    'git commit -m "done; ok" && git push',
+    'cat <<EOF > f\ngit push\nEOF\ngit push',
+    'url="$(gh pr create --fill)"',
+  ]) {
+    expect(reminderFor(cmd, SCRIPT)).not.toBeNull();
+  }
+  expect(reminderFor('git commit -m "x; y" && git -C "/tmp/my wt" push', SCRIPT)).toContain('--sha $(git -C "/tmp/my wt" rev-parse HEAD)');
+});
+
 /** @spec PRW-WAIT-083 */
 test('prints nothing when the command already runs pr-wait', () => {
   expect(reminderFor(`git push && bun run "${SCRIPT}" 7 o/r --sha abc1234`, SCRIPT)).toBeNull();

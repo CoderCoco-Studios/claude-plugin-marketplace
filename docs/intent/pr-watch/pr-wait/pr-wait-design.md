@@ -68,7 +68,7 @@ The pure decisions (argument parsing, settle comparison, outcome of a check list
 
 ## Reminder hook (scripts/pr-wait-hook.ts)
 
-Registered in `hooks/hooks.json` as a `PostToolUse` hook on `Bash`. It reads the hook JSON from stdin and, when `tool_input.command` runs `gh pr create`, `gh pr merge`, `gh pr checks`, `gh pr ready`, or `git push` at a command position (start of the command or a line, or after `;`, `&&`, `||`, `|`, `(`, or `$(`, optionally after `VAR=value` assignments) and does not already run `pr-wait`, prints `additionalContext` telling Claude to use pr-wait before waiting on CI, with the waiter's absolute path. After `git push` the message adds the `--sha $(git rev-parse HEAD)` hint, keeping the `-C <path>` of a `git -C <path> push` so the SHA comes from the pushed worktree. Any input it cannot parse produces no output and exit 0, so the hook never interferes with a tool call.
+Registered in `hooks/hooks.json` as a `PostToolUse` hook on `Bash`. It reads the hook JSON from stdin and, when `tool_input.command` runs `gh pr create`, `gh pr merge`, `gh pr checks`, `gh pr ready`, or `git push` at a command position (start of the command or a line, or after `;`, `&&`, `||`, `|`, `(`, or `$(`, optionally after `VAR=value` assignments), ignoring separators inside quoted text and heredoc bodies and does not already run `pr-wait`, prints `additionalContext` telling Claude to use pr-wait before waiting on CI, with the waiter's absolute path. After `git push` the message adds the `--sha $(git rev-parse HEAD)` hint, keeping the `-C <path>` of a `git -C <path> push` so the SHA comes from the pushed worktree. Any input it cannot parse produces no output and exit 0, so the hook never interferes with a tool call.
 
 ## Decisions & Alternatives
 
