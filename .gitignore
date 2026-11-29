@@ -1,12 +1,6 @@
 # dependencies
 node_modules/
 
-# python
-venv/
-.venv/
-.pytest_cache/
-__pycache__/
-
 # local agent state
 .remember/
 worktrees/
