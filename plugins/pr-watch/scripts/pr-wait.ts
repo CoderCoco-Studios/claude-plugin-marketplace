@@ -21,7 +21,7 @@
  *   5 head moved during the wait, or never reached --sha within START_TIMEOUT
  *   6 checks still pending after MAX_WAIT
  *
- * Env (integer seconds): START_TIMEOUT (300), POLL (30), MAX_WAIT (3600), SETTLE (15).
+ * Env (integer seconds): START_TIMEOUT (300), POLL (30), MAX_WAIT (3600), SETTLE (15), MIN_WAIT (90).
  */
 
 /** Parsed command-line options. */
@@ -44,10 +44,12 @@ export interface Tunables {
   maxWait: number;
   /** Gap between checks-started polls, head-match reads, and before a confirmation poll. */
   settle: number;
+  /** Earliest a pass is accepted, measured from the start of the checks-started phase. */
+  minWait: number;
 }
 
 /** Defaults for the tunables (PRW-WAIT-013). */
-export const DEFAULT_TUNABLES: Tunables = { startTimeout: 300, poll: 30, maxWait: 3600, settle: 15 };
+export const DEFAULT_TUNABLES: Tunables = { startTimeout: 300, poll: 30, maxWait: 3600, settle: 15, minWait: 90 };
 
 /** Captured result of one gh invocation. */
 export interface GhResult {
@@ -135,6 +137,7 @@ export function readTunables(env: Record<string, string | undefined>): Tunables 
     poll: read('POLL', DEFAULT_TUNABLES.poll),
     maxWait: read('MAX_WAIT', DEFAULT_TUNABLES.maxWait),
     settle: read('SETTLE', DEFAULT_TUNABLES.settle),
+    minWait: read('MIN_WAIT', DEFAULT_TUNABLES.minWait),
   };
 }
 
@@ -411,8 +414,9 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
 
   // ---- Phase 3: checks started and settled.
   // @spec PRW-WAIT-041, PRW-WAIT-042, PRW-WAIT-045, PRW-WAIT-046
+  const checksT0 = deps.now(); // start of the checks-started phase; MIN_WAIT counts from here
   {
-    const t0 = deps.now();
+    const t0 = checksT0;
     let prev: number | null = null; // count of the most recent poll that was not missed
     for (;;) {
       const checks = await pollChecks();
@@ -442,7 +446,7 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
   // ---- Phase 4: completion.
   // @spec PRW-WAIT-050, PRW-WAIT-051, PRW-WAIT-052, PRW-WAIT-053, PRW-WAIT-054, PRW-WAIT-055, PRW-WAIT-056,
   //       PRW-WAIT-057, PRW-WAIT-058, PRW-WAIT-059, PRW-WAIT-060, PRW-WAIT-061, PRW-WAIT-062, PRW-WAIT-063,
-  //       PRW-WAIT-064, PRW-WAIT-067
+  //       PRW-WAIT-064, PRW-WAIT-067, PRW-WAIT-068, PRW-WAIT-069
   const t0 = deps.now();
   let prevPoll: Check[] | null = null; // previous completion poll that was not missed
   let pending = 0; // pending count at the last successful poll
@@ -488,6 +492,8 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
 
   // A rejected confirmation poll, carried over to be treated as the next completion poll.
   let carried: { checks: Check[] | null } | null = null;
+  // Delay before the next confirmation poll: SETTLE, or longer for a pass held under MIN_WAIT.
+  let confirmDelay = sec(opts.settle);
 
   for (;;) {
     // MAX_WAIT applies to every completion poll, including one carried forward.
@@ -511,12 +517,25 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
     // No check pending: confirm SETTLE seconds later. A confirmation scheduled before MAX_WAIT is made
     // even if MAX_WAIT passes meanwhile; one that would be scheduled after it times out instead.
     if (timedOut()) return timeout();
-    await deps.sleep(sec(opts.settle));
+    await deps.sleep(confirmDelay);
+    confirmDelay = sec(opts.settle);
     const p = await completionPoll();
     if ('exit' in p) return finish(p.exit);
     const confirm = p.checks;
     if (!confirm || outcome(confirm) === 'pending' || !sameMultiset(checks, confirm)) {
       carried = { checks: confirm };
+      continue;
+    }
+
+    // @spec PRW-WAIT-068: a pass is not accepted before MIN_WAIT, because some checks (review bots such as
+    // CodeRabbit) register a minute or so after a push. Hold it as the next completion poll and re-confirm
+    // it after the longer of SETTLE and the time left until MIN_WAIT. @spec PRW-WAIT-069: a failure is
+    // accepted at once, since a check registering later cannot turn it into a pass.
+    const left = sec(opts.minWait) - (deps.now() - checksT0);
+    if (outcome(confirm) === 'pass' && left > 0) {
+      say(`all ${confirm.length} check(s) passed; waiting until ${opts.minWait}s for late-registering checks`);
+      carried = { checks: confirm };
+      confirmDelay = Math.max(sec(opts.settle), left);
       continue;
     }
 

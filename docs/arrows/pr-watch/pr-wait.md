@@ -4,7 +4,7 @@ The `/pr-wait` skill, the CI waiter `pr-wait.ts`, and the PostToolUse reminder h
 
 ## Status
 
-**MAPPED** — not yet audited (git SHA `null`). All 62 specs `[x]`. Every CI waiter and hook spec (010..086) is cited by a test; the skill (001..008) and README (090) specs are prose, checked by review. `bun test` in `plugins/pr-watch`: 67 pass, 0 fail.
+**MAPPED** — not yet audited (git SHA `null`). All 64 specs `[x]`. Every CI waiter and hook spec (010..086) is cited by a test; the skill (001..008) and README (090) specs are prose, checked by review. `bun test` in `plugins/pr-watch`: 67 pass, 0 fail.
 
 ## References
 
@@ -48,7 +48,7 @@ The `/pr-wait` skill, the CI waiter `pr-wait.ts`, and the PostToolUse reminder h
 | Merge state | PRW-WAIT-020 to 024 |
 | Head match | PRW-WAIT-030 to 033 |
 | Checks started | PRW-WAIT-040 to 046 |
-| Completion | PRW-WAIT-050 to 064, 067 |
+| Completion | PRW-WAIT-050 to 064, 067 to 069 |
 | Failure detail | PRW-WAIT-065, 066 |
 | Review state | PRW-WAIT-070 to 074 |
 | Reminder hook | PRW-WAIT-080 to 086 |

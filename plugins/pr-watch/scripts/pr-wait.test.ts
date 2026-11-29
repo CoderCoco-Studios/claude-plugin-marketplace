@@ -125,6 +125,9 @@ function harness(script: Script, opts: { repo?: string | null; sha?: string | nu
   };
 }
 
+/** Harness options that disable the MIN_WAIT floor, for timing tests about something else. */
+const NO_FLOOR = { tunables: { minWait: 1 } };
+
 /** Asserts the review line (or `review: unavailable`) is the last line, or before the CodeRabbit note. */
 const lastLine = (h: ReturnType<typeof harness>) => h.text()[h.text().length - 1];
 
@@ -180,12 +183,13 @@ test('CLI: invalid arguments print the problem and a usage line to stderr and ex
 
 /** @spec PRW-WAIT-013 */
 test('readTunables: defaults, valid overrides, and fallback for values not matching ^[1-9][0-9]*$', () => {
-  expect(readTunables({})).toEqual({ startTimeout: 300, poll: 30, maxWait: 3600, settle: 15 });
-  expect(readTunables({ START_TIMEOUT: '60', POLL: '5', MAX_WAIT: '120', SETTLE: '2' })).toEqual({
-    startTimeout: 60, poll: 5, maxWait: 120, settle: 2,
+  expect(readTunables({})).toEqual({ startTimeout: 300, poll: 30, maxWait: 3600, settle: 15, minWait: 90 });
+  expect(readTunables({ START_TIMEOUT: '60', POLL: '5', MAX_WAIT: '120', SETTLE: '2', MIN_WAIT: '45' })).toEqual({
+    startTimeout: 60, poll: 5, maxWait: 120, settle: 2, minWait: 45,
   });
   for (const bad of ['0', '-5', '05', '1.5', ' 10', '10s', '', 'abc']) {
     expect(readTunables({ POLL: bad }).poll).toBe(30);
+    expect(readTunables({ MIN_WAIT: bad }).minWait).toBe(90);
   }
 });
 
@@ -292,7 +296,7 @@ test('happy path: settles across polls (3 then 4 checks), confirms, exits 0', as
   const h = harness({
     view: [pv()],
     checks: [ck(a, b, e), ck(a, b, d, e), ck(a, b, d, e), ck(a, b, d, { ...e, bucket: 'pass' })],
-  });
+  }, NO_FLOOR);
   expect(await h.go()).toBe(0);
 
   // The first view read asks for exactly the merge-state fields.
@@ -335,7 +339,7 @@ test('UNKNOWN resolving early stops re-reading; the last read head is pinned', a
   const h = harness({
     view: [pv({ mergeStateStatus: 'UNKNOWN', headRefOid: other }), pv(), pv()],
     checks: [ck(c('', 'a', 'pass'))],
-  });
+  }, NO_FLOOR);
   // Completion sees SHA, which is the pinned head from the 2nd (last) merge-state read: no exit 5.
   expect(await h.go()).toBe(0);
   expect(h.of('view').map((x) => x.t)).toEqual([0, 5000, 20000, 35000]);
@@ -456,7 +460,7 @@ test('non-zero gh exit with JSON stdout is used; "no checks reported" counts as 
     view: [pv()],
     // zero, zero -> not settled (zero never settles); then 1, 1 (exit 8 JSON) -> settled.
     checks: [NO_CHECKS, NO_CHECKS, ck(a), ck(a), ck({ ...a, bucket: 'pass' })],
-  });
+  }, NO_FLOOR);
   expect(await h.go()).toBe(0);
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 30000, 45000, 45000, 60000]);
 });
@@ -464,7 +468,7 @@ test('non-zero gh exit with JSON stdout is used; "no checks reported" counts as 
 /** @spec PRW-WAIT-045 */
 test('a failed checks poll is missed: it neither settles nor resets the count', async () => {
   const a = c('', 'a', 'pass');
-  const h = harness({ view: [pv()], checks: [ck(a), fail(), fail(), ck(a), ck(a)] });
+  const h = harness({ view: [pv()], checks: [ck(a), fail(), fail(), ck(a), ck(a)] }, NO_FLOOR);
   expect(await h.go()).toBe(0);
   // 1 check at t=0, two misses, 1 check at t=45 settles against t=0; completion at 45, confirm at 60.
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 30000, 45000, 45000, 60000]);
@@ -581,7 +585,7 @@ test('a check appearing on the confirmation poll (pending) is not a pass; next p
 test('a rejected confirmation with no pending check is itself confirmed after SETTLE', async () => {
   const a = c('CI', 'a', 'pass');
   const late = c('CI', 'late', 'pass');
-  const h = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a, late), ck(a, late)] });
+  const h = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a, late), ck(a, late)] }, NO_FLOOR);
   expect(await h.go()).toBe(0);
   // completion 15, confirm 30 (different multiset, rejected), confirm-of-confirm 45.
   // Each confirmation is a full poll that reads the PR first; the carried poll adds no read.
@@ -593,7 +597,7 @@ test('a rejected confirmation with no pending check is itself confirmed after SE
 /** @spec PRW-WAIT-057 */
 test('confirmation must match the multiset including duplicate identities', async () => {
   const a = c('CI', 'build', 'pass');
-  const h = harness({ view: [pv()], checks: [...settled(a), ck(a, a), ck(a), ck(a)] });
+  const h = harness({ view: [pv()], checks: [...settled(a), ck(a, a), ck(a), ck(a)] }, NO_FLOOR);
   expect(await h.go()).toBe(0);
   // [a,a] at 15, [a] at 30 differs (rejected), [a] at 45 accepted.
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 45000]);
@@ -659,7 +663,7 @@ test('a failed completion PR read is a missed poll: no checks read, pinned head 
 /** @spec PRW-WAIT-067 @spec PRW-WAIT-058 */
 test('a failed PR read on the confirmation poll rejects it and the next poll follows after POLL', async () => {
   const a = c('CI', 'a', 'pass');
-  const h = harness({ view: [pv(), pv(), fail(), pv()], checks: [...settled(a), ck(a), ck(a)] });
+  const h = harness({ view: [pv(), pv(), fail(), pv()], checks: [...settled(a), ck(a), ck(a)] }, NO_FLOOR);
   expect(await h.go()).toBe(0);
   // completion 15 (all pass), confirmation 30 (PR read fails: missed, rejected), poll 60, confirmation 75.
   expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 30000, 60000, 75000]);
@@ -706,9 +710,94 @@ test('a confirmation due when MAX_WAIT passes is still evaluated', async () => {
   const p = c('', 'a', 'pending');
   const a = c('', 'a', 'pass');
   // poll=20, maxWait=30: completion polls at 15 (pending), 35 (no pending) -> confirmation at 50 > 15+30.
-  const h = harness({ view: [pv()], checks: [ck(p), ck(p), ck(p), ck(a), ck(a)] }, { tunables: { poll: 20, maxWait: 30 } });
+  const h = harness({ view: [pv()], checks: [ck(p), ck(p), ck(p), ck(a), ck(a)] }, { tunables: { poll: 20, maxWait: 30, minWait: 1 } });
   expect(await h.go()).toBe(0);
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 35000, 50000]);
+});
+
+// ---------------------------------------------------------------------------
+// run(): MIN_WAIT floor on accepting a pass
+// ---------------------------------------------------------------------------
+
+/** @spec PRW-WAIT-068 @spec PRW-WAIT-013 */
+test('an all-pass confirmation before MIN_WAIT (default 90) is held and re-confirmed when MIN_WAIT is reached', async () => {
+  const a = c('CI', 'a', 'pass');
+  const h = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a), ck(a)] });
+  expect(await h.go()).toBe(0);
+  // Checks phase began at 0. completion 15, confirm 30 (all pass, 30 s < 90 s: held, carried),
+  // its confirmation after max(SETTLE 15, 90 - 30 = 60) = 60 s, at 90: accepted.
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 90000]);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 30000, 90000]);
+  expect(h.text().filter((l) => l === 'ALL CHECKS PASSED')).toHaveLength(1);
+});
+
+/** @spec PRW-WAIT-068 */
+test('a held pass is re-confirmed after SETTLE when that is longer than the time left until MIN_WAIT', async () => {
+  const a = c('CI', 'a', 'pass');
+  const h = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a), ck(a)] }, { tunables: { minWait: 40 } });
+  expect(await h.go()).toBe(0);
+  // confirm at 30 held (10 s left < SETTLE 15), re-confirmed at 45.
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 45000]);
+});
+
+/** @spec PRW-WAIT-068 */
+test('a pass confirmed at or after MIN_WAIT is accepted without holding', async () => {
+  const a = c('CI', 'a', 'pass');
+  const h = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a)] }, { tunables: { minWait: 30 } });
+  expect(await h.go()).toBe(0);
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000]);
+});
+
+/** @spec PRW-WAIT-068 @spec PRW-WAIT-058 @spec PRW-WAIT-059 */
+test('incident: CodeRabbit registering ~60 s after the push is waited for, not missed', async () => {
+  // Three CI checks pass at once; a CodeRabbit status check (no workflow) appears pending from t=60 s
+  // and passes from t=100 s. Without a floor, settle + confirm accepted a pass at t=30 s.
+  const ci = [c('CI', 'build', 'pass'), c('CI', 'test', 'pass'), c('CI', 'lint', 'pass')];
+  const cr = (bucket: string) => c('', 'CodeRabbit', bucket, 'https://app.coderabbit.ai/x');
+  const byTime = (finalBucket: string) => () =>
+    h.time() < 60_000 ? ck(...ci) : h.time() < 100_000 ? ck(...ci, cr('pending')) : ck(...ci, cr(finalBucket));
+  let h = harness({ view: [pv()], checks: [byTime('pass')] });
+  expect(await h.go()).toBe(0);
+  // completion 15, confirm 30 (held), confirm 90 sees CodeRabbit pending (rejected, carried), poll 120
+  // (all pass), confirm 135: accepted with CodeRabbit included.
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 90000, 120000, 135000]);
+  expect(h.text()).toContain('  CodeRabbit: pass');
+  expect(h.text().join('\n')).toMatch(/1 added, 0 removed/);
+  expect(h.text().indexOf('ALL CHECKS PASSED')).toBeGreaterThan(h.text().indexOf('  CodeRabbit: pass'));
+
+  // The same timeline with CodeRabbit failing must exit 1, not 0.
+  h = harness({ view: [pv()], checks: [byTime('fail')] });
+  expect(await h.go()).toBe(1);
+  expect(h.text()).toContain('  x CodeRabbit  https://app.coderabbit.ai/x');
+});
+
+/** @spec PRW-WAIT-069 @spec PRW-WAIT-062 */
+test('a confirmed failure is accepted before MIN_WAIT', async () => {
+  for (const bucket of ['fail', 'cancel']) {
+    const a = c('CI', 'a', 'pass');
+    const x = c('CI', 'x', bucket);
+    const h = harness({ view: [pv()], checks: [...settled(a, x), ck(a, x), ck(a, x)] });
+    expect(await h.go()).toBe(1);
+    // completion 15, confirm 30: accepted at once, well before MIN_WAIT (90 s).
+    expect(h.time()).toBe(30000);
+    expect(h.of('checks').map((q) => q.t)).toEqual([0, 15000, 15000, 30000]);
+  }
+});
+
+/** @spec PRW-WAIT-068 @spec PRW-WAIT-063 @spec PRW-WAIT-064 */
+test('MAX_WAIT still applies to a held pass: carried past the deadline exits 6; scheduled before it, confirmed', async () => {
+  const a = c('CI', 'a', 'pass');
+  // maxWait=10: completion 15, confirm 30 (scheduled at 15, exempt) held; the carried poll at 30 starts
+  // 15 s into completion >= MAX_WAIT -> exit 6.
+  const late = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a), ck(a)] }, { tunables: { maxWait: 10 } });
+  expect(await late.go()).toBe(6);
+  expect(late.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000]);
+
+  // maxWait=60: carried poll at 30 (15 s in) schedules its confirmation for 90 (75 s in, past MAX_WAIT);
+  // it was scheduled before the deadline, so it is still made and accepted.
+  const exempt = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a), ck(a)] }, { tunables: { maxWait: 60 } });
+  expect(await exempt.go()).toBe(0);
+  expect(exempt.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 90000]);
 });
 
 // ---------------------------------------------------------------------------

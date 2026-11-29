@@ -18,7 +18,7 @@ Specs for the `/pr-wait` skill (`plugins/pr-watch/skills/pr-wait/SKILL.md`), the
 - [x] **PRW-WAIT-010**: The CI waiter shall take a PR number of digits only as its first positional argument and an optional `owner/name` matching `^[\w.-]+/[\w.-]+$` as its second.
 - [x] **PRW-WAIT-011**: The CI waiter shall accept an optional `--sha <sha>` or `--sha=<sha>`, before or after the positional arguments, whose value is 7 to 40 hexadecimal characters.
 - [x] **PRW-WAIT-012**: If the CI waiter's arguments are invalid (no PR number, a non-numeric PR number, an invalid `owner/name`, an extra positional, an unknown `--` flag, or a missing or invalid `--sha` value), then the waiter shall print the problem and a usage line to stderr and exit with code 2.
-- [x] **PRW-WAIT-013**: The CI waiter shall read `START_TIMEOUT`, `POLL`, `MAX_WAIT`, and `SETTLE` from the environment as integer seconds matching `^[1-9][0-9]*$`, defaulting to 300, 30, 3600, and 15 respectively, and shall use the default for a value that does not match.
+- [x] **PRW-WAIT-013**: The CI waiter shall read `START_TIMEOUT`, `POLL`, `MAX_WAIT`, `SETTLE`, and `MIN_WAIT` from the environment as integer seconds matching `^[1-9][0-9]*$`, defaulting to 300, 30, 3600, 15, and 90 respectively, and shall use the default for a value that does not match.
 - [x] **PRW-WAIT-014**: Where the CI waiter is given no `owner/name`, it shall query the repo of the current working directory and take `owner/name` for printed commands from the PR's URL.
 - [x] **PRW-WAIT-015**: The CI waiter shall prefix every line it prints with `[pr-wait #<pr-number>]`.
 - [x] **PRW-WAIT-016**: The CI waiter shall label a check `<workflow>/<name>`, or `<name>` when the workflow is empty, wherever it prints a check.
@@ -64,8 +64,10 @@ Specs for the `/pr-wait` skill (`plugins/pr-watch/skills/pr-wait/SKILL.md`), the
 - [x] **PRW-WAIT-061**: When the CI waiter accepts a no-pending result in which every check's bucket is `pass` or `skipping`, it shall exit with code 0.
 - [x] **PRW-WAIT-062**: When the CI waiter accepts a no-pending result in which any check's bucket is neither `pass` nor `skipping`, it shall exit with code 1.
 - [x] **PRW-WAIT-063**: If, when a completion-phase poll would start (including a poll carried forward under PRW-WAIT-058), `MAX_WAIT` seconds have passed since the completion phase started, then the CI waiter shall print the number of checks pending at the last poll and exit with code 6, except for a confirmation poll exempted by PRW-WAIT-064.
-- [x] **PRW-WAIT-064**: The CI waiter shall make a confirmation poll that was scheduled under PRW-WAIT-055 before `MAX_WAIT` passed, even when `MAX_WAIT` passes while it waits; a confirmation that would be scheduled after `MAX_WAIT` has passed falls under PRW-WAIT-063.
+- [x] **PRW-WAIT-064**: The CI waiter shall make a confirmation poll that was scheduled under PRW-WAIT-055 or PRW-WAIT-068 before `MAX_WAIT` passed, even when `MAX_WAIT` passes while it waits; a confirmation that would be scheduled after `MAX_WAIT` has passed falls under PRW-WAIT-063.
 - [x] **PRW-WAIT-067**: If a completion-phase PR read fails, then the CI waiter shall treat the poll as missed: it shall not read the checks for that poll, shall keep the pinned head, and shall poll again after `POLL` seconds.
+- [x] **PRW-WAIT-068**: If a confirmation poll would be accepted with every check's bucket `pass` or `skipping` before `MIN_WAIT` seconds have passed since the checks-started phase began, then the CI waiter shall not accept it, shall treat it as the next completion-phase poll, and shall schedule its confirmation after the longer of `SETTLE` seconds and the time remaining until `MIN_WAIT`.
+- [x] **PRW-WAIT-069**: The CI waiter shall accept a confirmed result containing a check whose bucket is neither `pass` nor `skipping` without waiting for `MIN_WAIT`.
 
 ## Failure detail
 

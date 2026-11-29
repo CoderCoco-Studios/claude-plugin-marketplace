@@ -75,6 +75,9 @@ All in integer seconds; a value that is not a positive integer falls back to the
 | `POLL` | `30` | Gap between completion-phase polls |
 | `MAX_WAIT` | `3600` | How long the completion phase may run |
 | `SETTLE` | `15` | Gap between settle polls and before the confirmation poll |
+| `MIN_WAIT` | `90` | Earliest a pass is accepted, counted from the start of the checks-started phase; failures are not delayed |
+
+`MIN_WAIT` exists because review bots such as CodeRabbit register their status check a minute or so after a push, after the other checks may already have passed; an earlier pass is re-confirmed once `MIN_WAIT` is reached.
 
 ### Output
 

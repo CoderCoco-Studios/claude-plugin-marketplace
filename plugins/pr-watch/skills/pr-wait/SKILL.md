@@ -57,6 +57,9 @@ Tunables, as environment variables in integer seconds (an invalid value falls ba
 | `POLL` | 30 | Gap between completion-phase polls |
 | `MAX_WAIT` | 3600 | How long the completion phase may run before giving up |
 | `SETTLE` | 15 | Gap between settle and confirmation polls |
+| `MIN_WAIT` | 90 | Earliest a pass is accepted, counted from when the waiter starts looking for checks; failures are not delayed |
+
+`MIN_WAIT` exists because review bots such as CodeRabbit register their status check a minute or so after a push, after the other checks may already have passed.
 
 ## Step 4 — Act on the exit code
 
