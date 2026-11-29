@@ -301,7 +301,8 @@ test('happy path: settles across polls (3 then 4 checks), confirms, exits 0', as
   // and confirms SETTLE later (t=45).
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 30000, 30000, 45000]);
   expect(h.of('checks')[0]!.args).toEqual(['pr', 'checks', '7', '-R', 'o/r', '--json', 'name,bucket,link,workflow']);
-  expect(h.of('view').map((x) => x.t)).toEqual([0, 30000]);
+  // The confirmation poll is a full completion poll, so it reads the PR too (PRW-WAIT-055).
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 30000, 45000]);
   // Every line prefixed; accepted result lists each label and bucket; review line last.
   expect(h.lines.every((l) => l.startsWith('[pr-wait #7] '))).toBe(true);
   for (const lbl of ['CI/a', 'CI/b', 'CI/d', 'Docs/e']) expect(h.text()).toContain(`  ${lbl}: pass`);
@@ -337,7 +338,7 @@ test('UNKNOWN resolving early stops re-reading; the last read head is pinned', a
   });
   // Completion sees SHA, which is the pinned head from the 2nd (last) merge-state read: no exit 5.
   expect(await h.go()).toBe(0);
-  expect(h.of('view').map((x) => x.t)).toEqual([0, 5000, 20000]);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 5000, 20000, 35000]);
 });
 
 /** @spec PRW-WAIT-022 @spec PRW-WAIT-023 */
@@ -501,7 +502,7 @@ test('START_TIMEOUT with a growing (unsettled) but non-zero count continues to c
   const h = harness({ view: [pv()], checks: seq });
   expect(await h.go()).toBe(0);
   // Completion began right after the poll at START_TIMEOUT (t=300 s).
-  expect(h.of('view').map((x) => x.t)).toEqual([0, 300_000]);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 300_000, 315_000]);
 });
 
 // ---------------------------------------------------------------------------
@@ -558,7 +559,7 @@ test('zero checks or a missed poll during completion counts as pending', async (
   expect(await h.go()).toBe(0);
   // Completion polls at 15, 45, 75 (POLL apart), confirmation at 90.
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 45000, 75000, 90000]);
-  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 45000, 75000]);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 45000, 75000, 90000]);
 });
 
 /** @spec PRW-WAIT-057 @spec PRW-WAIT-058 @spec PRW-WAIT-059 */
@@ -572,7 +573,7 @@ test('a check appearing on the confirmation poll (pending) is not a pass; next p
   expect(await h.go()).toBe(1);
   // completion 15, confirm 30 (rejected, pending -> becomes the poll), next poll at 60, confirm 75.
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 60000, 75000]);
-  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 60000]);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 30000, 60000, 75000]);
   expect(h.text().join('\n')).toMatch(/1 added, 0 removed/);
 });
 
@@ -582,9 +583,10 @@ test('a rejected confirmation with no pending check is itself confirmed after SE
   const late = c('CI', 'late', 'pass');
   const h = harness({ view: [pv()], checks: [...settled(a), ck(a), ck(a, late), ck(a, late)] });
   expect(await h.go()).toBe(0);
-  // completion 15, confirm 30 (different multiset, rejected), confirm-of-confirm 45. No extra view read.
+  // completion 15, confirm 30 (different multiset, rejected), confirm-of-confirm 45.
+  // Each confirmation is a full poll that reads the PR first; the carried poll adds no read.
   expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 30000, 45000]);
-  expect(h.of('view')).toHaveLength(2);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 30000, 45000]);
   expect(h.text()).toContain('  CI/late: pass');
 });
 
@@ -616,6 +618,87 @@ test('MAX_WAIT in completion exits 6 with the pending count', async () => {
   expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 45000]);
   expect(h.text().join('\n')).toMatch(/1 (check\(s\) )?pending/);
   expect(lastLine(h)).toMatch(/^review: /);
+});
+
+/** @spec PRW-WAIT-055 @spec PRW-WAIT-053 */
+test('confirmation poll reads the PR first: a push during SETTLE exits 5 even with identical passing checks', async () => {
+  const a = c('CI', 'a', 'pass');
+  // Completion poll at 15 sees the pinned head and all-pass; the push lands before the confirmation at 30.
+  const h = harness({ view: [pv(), pv(), pv({ headRefOid: OLD })], checks: [...settled(a), ck(a), ck(a)] });
+  expect(await h.go()).toBe(5);
+  expect(h.text().join('\n')).toContain(OLD);
+  expect(h.text()).not.toContain('ALL CHECKS PASSED');
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 30000]);
+  // The confirmation exits on its PR read, before reading the checks.
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000]);
+});
+
+/** @spec PRW-WAIT-055 @spec PRW-WAIT-051 */
+test('confirmation poll applies the merged and conflict exits in order', async () => {
+  const a = c('CI', 'a', 'pass');
+  const merged = harness({ view: [pv(), pv(), pv({ state: 'MERGED', mergeStateStatus: 'DIRTY' })], checks: [...settled(a), ck(a)] });
+  expect(await merged.go()).toBe(0);
+  expect(merged.text()).not.toContain('ALL CHECKS PASSED');
+  expect(merged.text().join('\n')).toContain('MERGED');
+  const dirty = harness({ view: [pv(), pv(), pv({ mergeStateStatus: 'DIRTY' })], checks: [...settled(a), ck(a)] });
+  expect(await dirty.go()).toBe(3);
+});
+
+/** @spec PRW-WAIT-067 */
+test('a failed completion PR read is a missed poll: no checks read, pinned head kept, retried after POLL', async () => {
+  const a = c('CI', 'a', 'pass');
+  // Pinned head SHA; the PR read at 15 fails; at 45 the head has moved and the checks (if read) would pass.
+  const h = harness({ view: [pv(), fail(), pv({ headRefOid: OLD })], checks: [...settled(a), ck(a)] });
+  expect(await h.go()).toBe(5);
+  expect(h.text().join('\n')).toContain(OLD);
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 45000]);
+  // Only the checks-started polls: the missed poll and the exiting poll read no checks.
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000]);
+});
+
+/** @spec PRW-WAIT-067 @spec PRW-WAIT-058 */
+test('a failed PR read on the confirmation poll rejects it and the next poll follows after POLL', async () => {
+  const a = c('CI', 'a', 'pass');
+  const h = harness({ view: [pv(), pv(), fail(), pv()], checks: [...settled(a), ck(a), ck(a)] });
+  expect(await h.go()).toBe(0);
+  // completion 15 (all pass), confirmation 30 (PR read fails: missed, rejected), poll 60, confirmation 75.
+  expect(h.of('view').map((x) => x.t)).toEqual([0, 15000, 30000, 60000, 75000]);
+  expect(h.of('checks').map((x) => x.t)).toEqual([0, 15000, 15000, 60000, 75000]);
+});
+
+/** @spec PRW-WAIT-063 @spec PRW-WAIT-058 @spec PRW-WAIT-064 */
+test('MAX_WAIT bounds a check set that keeps changing on every confirmation', async () => {
+  // Checks-started sees [a], [a]; completion then sees [a], [a,b], [a,b,c], ... all passing, so every
+  // confirmation is rejected and carried forward. Without the MAX_WAIT check on carried polls this never ends.
+  const grow = (i: number): GhResult => {
+    if (i > 50) throw new Error('unbounded: MAX_WAIT not applied to carried-forward polls');
+    return ck(...Array.from({ length: Math.max(1, i - 1) }, (_, k) => c('CI', `j${k}`, 'pass')));
+  };
+  const h = harness({ view: [pv()], checks: [grow] }, { tunables: { maxWait: 20, settle: 15 } });
+  expect(await h.go()).toBe(6);
+  const completionStart = 15000;
+  expect(h.time() - completionStart).toBeLessThanOrEqual((20 + 15 + 30) * 1000);
+  expect(h.text().join('\n')).toMatch(/0 check\(s\) pending/);
+  expect(lastLine(h)).toMatch(/^review: /);
+});
+
+/** @spec PRW-WAIT-064 @spec PRW-WAIT-063 */
+test('a confirmation that would be scheduled after MAX_WAIT exits 6 instead', async () => {
+  const p = c('', 'a', 'pending');
+  const a = c('', 'a', 'pass');
+  // poll=20, maxWait=20: completion polls at 15 (pending) then 35 (no pending) - but elapsed is already
+  // 20 when the poll at 35 would start, so it exits 6 there.
+  const h1 = harness({ view: [pv()], checks: [ck(p), ck(p), ck(p), ck(a)] }, { tunables: { poll: 20, maxWait: 20 } });
+  expect(await h1.go()).toBe(6);
+  // A carried-forward poll with no pending check past MAX_WAIT is not confirmed: maxWait=20, settle=15.
+  // completion 15 [a]; confirm 30 [a,b] (scheduled at 15, rejected); carried at 30 (15 elapsed) -> confirm 45
+  // [a,b,c] (scheduled at 30, exempt, rejected); carried at 45 (30 elapsed) -> exit 6, no confirmation at 60.
+  const x = c('CI', 'x', 'pass');
+  const y = c('CI', 'y', 'pass');
+  const z = c('CI', 'z', 'pass');
+  const h2 = harness({ view: [pv()], checks: [ck(a), ck(a), ck(a), ck(a, x), ck(a, x, y), ck(a, x, y, z)] }, { tunables: { maxWait: 20, settle: 15 } });
+  expect(await h2.go()).toBe(6);
+  expect(h2.of('checks').map((q) => q.t)).toEqual([0, 15000, 15000, 30000, 45000]);
 });
 
 /** @spec PRW-WAIT-064 */
@@ -665,10 +748,26 @@ test('unresolved threads: paginated graphql query, every page summed', async () 
   expect(lastLine(h)).toBe('review: CHANGES_REQUESTED, 5 unresolved thread(s)');
   const g = h.of('threads')[0]!.args;
   expect(g.slice(0, 3)).toEqual(['api', 'graphql', '--paginate']);
-  for (const f of ['owner=o', 'name=r', 'number=7']) expect(g).toContain(f);
+  const flagged = (flag: string, val: string) => g.some((x, i) => x === flag && g[i + 1] === val);
+  expect(flagged('-f', 'owner=o')).toBe(true);
+  expect(flagged('-f', 'name=r')).toBe(true);
+  expect(flagged('-F', 'number=7')).toBe(true);
   expect(g.join(' ')).toContain('reviewThreads(first:100,after:$endCursor)');
   expect(g.join(' ')).toContain('isResolved');
   expect(h.of('decision')[0]!.args).toEqual(['pr', 'view', '7', '-R', 'o/r', '--json', 'reviewDecision']);
+});
+
+/** @spec PRW-WAIT-071 */
+test('unresolved threads: a numeric-looking owner or repo name is passed as a string field (-f), not typed (-F)', async () => {
+  const h = harness({ view: [pv({ url: 'https://github.com/42/123/pull/7' })], checks: [ck(c('', 'a', 'pass'))] }, { repo: '42/123' });
+  expect(await h.go()).toBe(0);
+  const g = h.of('threads')[0]!.args;
+  const flagged = (flag: string, val: string) => g.some((x, i) => x === flag && g[i + 1] === val);
+  expect(flagged('-f', 'owner=42')).toBe(true);
+  expect(flagged('-f', 'name=123')).toBe(true);
+  expect(flagged('-F', 'owner=42')).toBe(false);
+  expect(flagged('-F', 'name=123')).toBe(false);
+  expect(flagged('-F', 'number=7')).toBe(true);
 });
 
 /** @spec PRW-WAIT-072 */

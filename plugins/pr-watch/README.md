@@ -60,7 +60,7 @@ Tests: run `bun test` from `plugins/pr-watch`.
 | `0` | Every check passed or was skipped, or the PR is already merged or closed | Re-confirm `mergeStateStatus` is `CLEAN`, merge with `--match-head-commit` |
 | `1` | A check failed or was cancelled | Read the printed `gh run view … --log-failed` output, fix, push, re-run with `--sha` |
 | `2` | Bad arguments, or the PR could not be read | Check the PR number, `owner/name`, and `gh auth status` |
-| `3` | Merge conflict (`CONFLICTING`/`DIRTY`), at the start or during the wait | `git merge origin/<base>` in the PR's worktree, resolve, push, re-run |
+| `3` | Merge conflict (`CONFLICTING`/`DIRTY`), at the start or during the wait | In the PR's worktree, `git fetch origin <base>` then `git merge origin/<base>` (fetch first: a stale `origin/<base>` merges as "Already up to date"), resolve, push, re-run |
 | `4` | No check started within `START_TIMEOUT` | Check Actions policies, workflow `on:` triggers and `paths` filters, disabled workflows, `gh run list --branch <head>` |
 | `5` | Head moved during the wait, or never reached `--sha` within `START_TIMEOUT` | Re-run (with `--sha` if you pushed) |
 | `6` | Checks still pending after `MAX_WAIT` | Look for stuck or queued runners; re-run or report |

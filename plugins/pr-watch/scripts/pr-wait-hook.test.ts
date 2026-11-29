@@ -40,8 +40,22 @@ test('fires on git -C <path> push', () => {
 /** @spec PRW-WAIT-082 */
 test('git push adds the --sha hint; gh pr commands do not', () => {
   expect(reminderFor('git push', SCRIPT)).toContain('--sha $(git rev-parse HEAD)');
-  expect(reminderFor('git -C wt push', SCRIPT)).toContain('--sha $(git rev-parse HEAD)');
+  expect(reminderFor('git add -A && git push -u origin feat', SCRIPT)).toContain('--sha $(git rev-parse HEAD)');
   expect(reminderFor('gh pr create --fill', SCRIPT)).not.toContain('--sha');
+});
+
+/** @spec PRW-WAIT-082 */
+test('git -C <path> push: the --sha hint runs rev-parse in the same <path>', () => {
+  for (const [cmd, path] of [
+    ['git -C wt push', 'wt'],
+    ['git -C /tmp/wt push origin HEAD', '/tmp/wt'],
+    ['cd x && git -C "/tmp/my wt" push', '"/tmp/my wt"'],
+    ["git -C '/tmp/my wt' push", "'/tmp/my wt'"],
+  ] as const) {
+    const msg = reminderFor(cmd, SCRIPT)!;
+    expect(msg).toContain(`--sha $(git -C ${path} rev-parse HEAD)`);
+    expect(msg).not.toContain('--sha $(git rev-parse HEAD)');
+  }
 });
 
 /** @spec PRW-WAIT-086 */

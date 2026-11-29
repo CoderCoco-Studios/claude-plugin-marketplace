@@ -55,7 +55,7 @@ Specs for the `/pr-wait` skill (`plugins/pr-watch/skills/pr-wait/SKILL.md`), the
 - [x] **PRW-WAIT-052**: If, in the completion phase, the PR's `state` is `MERGED` or `CLOSED`, then the CI waiter shall print the state and exit with code 0.
 - [x] **PRW-WAIT-053**: If, in the completion phase, the PR's `headRefOid` differs from the head pinned before the checks were read, then the CI waiter shall print the new head and exit with code 5.
 - [x] **PRW-WAIT-054**: If, in the completion phase, the PR's `mergeStateStatus` is `DIRTY` or its `mergeable` is `CONFLICTING`, then the CI waiter shall print that the PR became conflicting and exit with code 3.
-- [x] **PRW-WAIT-055**: When a completion-phase poll returns at least one check and no check whose bucket is `pending`, the CI waiter shall poll the checks again after `SETTLE` seconds before deciding the outcome.
+- [x] **PRW-WAIT-055**: When a completion-phase poll returns at least one check and no check whose bucket is `pending`, the CI waiter shall make a confirmation poll after `SETTLE` seconds, which is a full completion-phase poll (PRW-WAIT-050, PRW-WAIT-051) that reads the PR before the checks, before deciding the outcome.
 - [x] **PRW-WAIT-056**: The CI waiter shall treat a completion-phase poll that returns zero checks, or whose checks poll is missed, as a poll with checks still pending.
 - [x] **PRW-WAIT-057**: The CI waiter shall accept a no-pending result only when the confirmation poll also returns at least one check, no pending check, and the same multiset of check identities (PRW-WAIT-040) as the poll it confirms, and shall decide the outcome from the confirmation poll's buckets.
 - [x] **PRW-WAIT-058**: When a confirmation poll is rejected, the CI waiter shall treat the confirmation poll as the next completion-phase poll, so a rejected confirmation with no pending check is itself confirmed after `SETTLE` seconds and one with a pending check is followed by a poll after `POLL` seconds.
@@ -63,8 +63,9 @@ Specs for the `/pr-wait` skill (`plugins/pr-watch/skills/pr-wait/SKILL.md`), the
 - [x] **PRW-WAIT-060**: When the CI waiter accepts a no-pending result, it shall print each check's label and bucket.
 - [x] **PRW-WAIT-061**: When the CI waiter accepts a no-pending result in which every check's bucket is `pass` or `skipping`, it shall exit with code 0.
 - [x] **PRW-WAIT-062**: When the CI waiter accepts a no-pending result in which any check's bucket is neither `pass` nor `skipping`, it shall exit with code 1.
-- [x] **PRW-WAIT-063**: If, when a completion-phase poll would start, `MAX_WAIT` seconds have passed since the completion phase started, then the CI waiter shall print the number of checks pending at the last poll and exit with code 6.
-- [x] **PRW-WAIT-064**: The CI waiter shall evaluate a confirmation poll that is due under PRW-WAIT-055 even when `MAX_WAIT` passes while it waits.
+- [x] **PRW-WAIT-063**: If, when a completion-phase poll would start (including a poll carried forward under PRW-WAIT-058), `MAX_WAIT` seconds have passed since the completion phase started, then the CI waiter shall print the number of checks pending at the last poll and exit with code 6, except for a confirmation poll exempted by PRW-WAIT-064.
+- [x] **PRW-WAIT-064**: The CI waiter shall make a confirmation poll that was scheduled under PRW-WAIT-055 before `MAX_WAIT` passed, even when `MAX_WAIT` passes while it waits; a confirmation that would be scheduled after `MAX_WAIT` has passed falls under PRW-WAIT-063.
+- [x] **PRW-WAIT-067**: If a completion-phase PR read fails, then the CI waiter shall treat the poll as missed: it shall not read the checks for that poll, shall keep the pinned head, and shall poll again after `POLL` seconds.
 
 ## Failure detail
 
@@ -74,7 +75,7 @@ Specs for the `/pr-wait` skill (`plugins/pr-watch/skills/pr-wait/SKILL.md`), the
 ## Review state
 
 - [x] **PRW-WAIT-070**: Before exiting with any code other than 2, as its last output and after any failure detail, the CI waiter shall print `review: <decision>, <n> unresolved thread(s)`, where `<decision>` is the PR's `reviewDecision` or `NONE` when it is empty.
-- [x] **PRW-WAIT-071**: The CI waiter shall count unresolved review threads with a paginated `gh api graphql` query over the PR's `reviewThreads` `isResolved` field, summing every page.
+- [x] **PRW-WAIT-071**: The CI waiter shall count unresolved review threads with a paginated `gh api graphql` query over the PR's `reviewThreads` `isResolved` field, passing the owner and repo name as string fields (`-f`) and the PR number as a typed field (`-F`), and summing every page.
 - [x] **PRW-WAIT-072**: When the CI waiter prints the review line (not `review: unavailable`) and a check in its most recent checks poll whose name contains `coderabbit` (case-insensitive) has bucket `pass`, and the review decision is not `APPROVED` or an unresolved thread exists, the waiter shall print, after the review line, that a passing CodeRabbit check is not an approval.
 - [x] **PRW-WAIT-073**: If the review decision or the unresolved-thread count cannot be read, then the CI waiter shall print `review: unavailable` in place of the review line.
 - [x] **PRW-WAIT-074**: The CI waiter shall choose its exit code without regard to the review decision or the unresolved-thread count.
@@ -83,7 +84,7 @@ Specs for the `/pr-wait` skill (`plugins/pr-watch/skills/pr-wait/SKILL.md`), the
 
 - [x] **PRW-WAIT-080**: The pr-watch plugin shall register `pr-wait-hook.ts` in `hooks/hooks.json` as a `PostToolUse` command hook for the `Bash` tool, run with `bun run` from `${CLAUDE_PLUGIN_ROOT}`.
 - [x] **PRW-WAIT-081**: When the Bash command runs `gh pr create`, `gh pr merge`, `gh pr checks`, `gh pr ready`, or `git push` (optionally `git -C <path> push`), the reminder hook shall print a `PostToolUse` `additionalContext` telling Claude to use pr-wait before waiting on the PR's CI, including the CI waiter's absolute path.
-- [x] **PRW-WAIT-082**: When the Bash command runs `git push`, the reminder hook's message shall tell Claude to pass `--sha $(git rev-parse HEAD)`.
+- [x] **PRW-WAIT-082**: When the Bash command runs `git push`, the reminder hook's message shall tell Claude to pass `--sha $(git rev-parse HEAD)`, or `--sha $(git -C <path> rev-parse HEAD)` with the same `<path>` when the push ran as `git -C <path> push`.
 - [x] **PRW-WAIT-086**: The reminder hook shall count a trigger command only at a command position: the start of the command or of a line, or after `;`, `&&`, `||`, `|`, `(`, or `$(`, optionally preceded by `VAR=value` assignments, so that a trigger phrase inside quoted text or a heredoc body that does not start a line is ignored.
 - [x] **PRW-WAIT-083**: When the Bash command contains `pr-wait`, the reminder hook shall print nothing.
 - [x] **PRW-WAIT-084**: If the hook input is not JSON or has no string `tool_input.command`, then the reminder hook shall print nothing and exit with code 0.

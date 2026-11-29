@@ -348,7 +348,8 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
       const [owner, name] = nwo.split('/') as [string, string];
       const g = await deps.gh([
         'api', 'graphql', '--paginate',
-        '-F', `owner=${owner}`, '-F', `name=${name}`, '-F', `number=${pr}`,
+        // owner/name as strings (-f) so a numeric-looking slug is not sent as a JSON number.
+        '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${pr}`,
         '-f', `query=${REVIEW_QUERY}`,
         '--jq', REVIEW_JQ,
       ]);
@@ -440,42 +441,40 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
 
   // ---- Phase 4: completion.
   // @spec PRW-WAIT-050, PRW-WAIT-051, PRW-WAIT-052, PRW-WAIT-053, PRW-WAIT-054, PRW-WAIT-055, PRW-WAIT-056,
-  //       PRW-WAIT-057, PRW-WAIT-058, PRW-WAIT-059, PRW-WAIT-060, PRW-WAIT-061, PRW-WAIT-062, PRW-WAIT-063, PRW-WAIT-064
+  //       PRW-WAIT-057, PRW-WAIT-058, PRW-WAIT-059, PRW-WAIT-060, PRW-WAIT-061, PRW-WAIT-062, PRW-WAIT-063,
+  //       PRW-WAIT-064, PRW-WAIT-067
   const t0 = deps.now();
   let prevPoll: Check[] | null = null; // previous completion poll that was not missed
   let pending = 0; // pending count at the last successful poll
-  // A rejected confirmation poll, carried over to be treated as the next completion poll.
-  let carried: { checks: Check[] | null } | null = null;
 
-  for (;;) {
-    let checks: Check[] | null;
-    if (carried) {
-      checks = carried.checks;
-      carried = null;
-    } else {
-      if (deps.now() - t0 >= sec(opts.maxWait)) {
-        say(`timed out after ${opts.maxWait}s with ${pending} check(s) pending`);
-        return finish(6);
-      }
-      const v = await view('state,mergeable,mergeStateStatus,headRefOid');
-      // A failed PR read skips the exit conditions for this poll; the checks are still read.
-      if (v) {
-        if (v.state === 'MERGED' || v.state === 'CLOSED') {
-          say(`PR is ${v.state}`);
-          return finish(0);
-        }
-        if (v.headRefOid && v.headRefOid !== pinned) {
-          say(`head moved to ${v.headRefOid}: re-run pr-wait`);
-          return finish(5);
-        }
-        if (v.mergeStateStatus === 'DIRTY' || v.mergeable === 'CONFLICTING') {
-          say('PR became conflicting (base moved): merge the base in (git merge origin/<base>), resolve, push, re-run');
-          return finish(3);
-        }
-      }
-      checks = await pollChecks();
+  const timedOut = () => deps.now() - t0 >= sec(opts.maxWait);
+  const timeout = () => {
+    say(`timed out after ${opts.maxWait}s with ${pending} check(s) pending`);
+    return finish(6);
+  };
+
+  /**
+   * One full completion poll: the PR read and its exit conditions, then the checks.
+   * Returns an exit code, or the checks (null for a missed poll).
+   * @spec PRW-WAIT-050, PRW-WAIT-051, PRW-WAIT-067
+   */
+  const completionPoll = async (): Promise<{ exit: number } | { checks: Check[] | null }> => {
+    const v = await view('state,mergeable,mergeStateStatus,headRefOid');
+    // A failed PR read misses the whole poll: the checks are not read and the pinned head is kept.
+    if (!v) return { checks: null };
+    if (v.state === 'MERGED' || v.state === 'CLOSED') {
+      say(`PR is ${v.state}`);
+      return { exit: 0 };
     }
-
+    if (v.headRefOid && v.headRefOid !== pinned) {
+      say(`head moved to ${v.headRefOid}: re-run pr-wait`);
+      return { exit: 5 };
+    }
+    if (v.mergeStateStatus === 'DIRTY' || v.mergeable === 'CONFLICTING') {
+      say('PR became conflicting (base moved): merge the base in (git merge origin/<base>), resolve, push, re-run');
+      return { exit: 3 };
+    }
+    const checks = await pollChecks();
     if (checks) {
       if (prevPoll && !sameMultiset(prevPoll, checks)) {
         const { added, removed } = multisetChange(prevPoll, checks);
@@ -484,6 +483,24 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
       prevPoll = checks;
       pending = checks.filter((c) => c.bucket === 'pending').length;
     }
+    return { checks };
+  };
+
+  // A rejected confirmation poll, carried over to be treated as the next completion poll.
+  let carried: { checks: Check[] | null } | null = null;
+
+  for (;;) {
+    // MAX_WAIT applies to every completion poll, including one carried forward.
+    if (timedOut()) return timeout();
+    let checks: Check[] | null;
+    if (carried) {
+      checks = carried.checks;
+      carried = null;
+    } else {
+      const p = await completionPoll();
+      if ('exit' in p) return finish(p.exit);
+      checks = p.checks;
+    }
 
     // Zero checks or a missed poll counts as still pending.
     if (!checks || outcome(checks) === 'pending') {
@@ -491,9 +508,13 @@ export async function run(opts: Options & Tunables, deps: Deps): Promise<number>
       continue;
     }
 
-    // No check pending: confirm SETTLE seconds later, even if MAX_WAIT passes meanwhile.
+    // No check pending: confirm SETTLE seconds later. A confirmation scheduled before MAX_WAIT is made
+    // even if MAX_WAIT passes meanwhile; one that would be scheduled after it times out instead.
+    if (timedOut()) return timeout();
     await deps.sleep(sec(opts.settle));
-    const confirm = await pollChecks();
+    const p = await completionPoll();
+    if ('exit' in p) return finish(p.exit);
+    const confirm = p.checks;
     if (!confirm || outcome(confirm) === 'pending' || !sameMultiset(checks, confirm)) {
       carried = { checks: confirm };
       continue;
