@@ -7,9 +7,9 @@ Make Claude read a repo's GitHub issue templates before it files an issue. A rul
 | Hook | Matcher | Job |
 |---|---|---|
 | `PreToolUse` | `Bash`, GitHub MCP `create_issue` / `issue_write` | Blocks an issue create until every template of the target repo was read this session |
-| `PreToolUse` | `Bash`, `Write`, `Edit`, `MultiEdit`, `NotebookEdit` | State guard: blocks tool calls that could read or write the gate's own state |
+| `PreToolUse` | every tool except `Read`, `Grep`, `Glob` (MCP tools included) | State guard: blocks tool calls that could touch the gate's own state |
 | `PostToolUse` | `Read`, `Bash`, `WebFetch`, GitHub MCP `get_file_contents` | Records which template files were actually read (successful calls only) |
-| `UserPromptSubmit` | all | Records a one-use override when **the user** types `issue-gate: override` |
+| `UserPromptSubmit` | all | Records a one-use override when **the user** sends `issue-gate: override` on a line of its own |
 
 Plus one skill, `/file-issue`, on choosing a template and filling it in (sections, required fields, labels, assignees, title prefix).
 
@@ -59,12 +59,14 @@ Allowed creates never set `permissionDecision: allow`, so your normal permission
 
 ## Override
 
-Every block ends with the same hint. If you want to skip the check, reply:
+Every block ends with the same hint. If you want to skip the check, reply with a line containing only one of:
 
 ```
 issue-gate: override
 issue-gate: override owner/repo
 ```
+
+The phrase counts only as a whole line of its own (surrounding whitespace and letter case do not matter, and the space after the colon is optional). A line with anything else on it does not count: the phrase inside a sentence, wrapped in backticks, behind a quote marker (`>`) or a list bullet, or followed by another word. So pasting a block message back records nothing. Only the first qualifying line of a prompt counts.
 
 That allows the **next** gated issue create once (for that repo, or any repo if none is named). The override is only used up when the whole tool call is allowed, and concurrent hook runs cannot both use it. The override is recorded only from your own prompt (`UserPromptSubmit`), so Claude cannot grant it to itself.
 
@@ -73,11 +75,12 @@ That allows the **next** gated issue create once (for that repo, or any repo if 
 The override is recorded in the session state, so Claude must not be able to write that state itself. `PreToolUse` also denies, before any other check:
 
 - `Write`/`Edit`/`MultiEdit`/`NotebookEdit` whose `file_path`/`notebook_path` resolves into the gate's state: `${CLAUDE_PLUGIN_DATA}`, its tmpdir fallback, or any `issue-template-gate*` path under `~/.claude/plugins/data/`. `~`, `$HOME`, `${HOME}`, `$CLAUDE_PLUGIN_DATA`, relative paths and `..` are resolved first.
-- `Bash` commands, whatever the verb, that mention a protected path (absolute, `~`, `$HOME` or `${HOME}` spelling), the literal `CLAUDE_PLUGIN_DATA`, `plugins/data` together with `issue-template-gate`, or that `cd` into `plugins/data`; any Bash run from inside the state directory; and any Bash whose words, redirection targets included, resolve into the state relative to the hook's working directory or to a directory the command `cd`s into.
+- `Bash` commands, whatever the verb (text matching cannot tell a read from a write), that mention a protected path (absolute, `~`, `$HOME` or `${HOME}` spelling), the literal `CLAUDE_PLUGIN_DATA`, `plugins/data` together with `issue-template-gate`, or that `cd` into `plugins/data`; any Bash run from inside the state directory; and any Bash whose words, redirection targets included, resolve into the state relative to the hook's working directory or to a directory the command `cd`s into.
+- Any other tool, MCP tools included, with a string anywhere in its input (at any depth) that resolves into the state or contains a protected path spelling, such as a filesystem MCP `write_file` into the state or an agent prompt that names it.
 
-Reads are blocked too, since Claude never needs the state. The deny text is:
+`Read`, `Grep`, and `Glob` are not guarded (the hook does not even run for them): reading the state cannot forge an override or a read. The deny text is:
 
-> Blocked by issue-template-gate: this <Tool> call touches the gate's own state (<detail>). Tool calls that touch the gate's own state are blocked; overrides come only from the user typing `issue-gate: override`. Do not look for another way to reach the state.
+> Blocked by issue-template-gate: this <Tool> call touches the gate's own state (<detail>). Tool calls that touch the gate's own state are blocked; overrides come only from the user's own prompt and do not unlock the gate's state. Do not look for another way to reach the state.
 
 It carries no override hint: the user override never unlocks state access. Calls that reach none of these paths pass with no output and no subprocesses. A crash while guarding denies calls that mention the state, and a possible issue create still fails closed through the gate.
 
@@ -102,7 +105,7 @@ Per-session append-only JSONL in `${CLAUDE_PLUGIN_DATA}/sessions/<session_id>.js
 | `StateGuard` | `src/state-guard.ts` | Deny tool calls that could touch the gate's own state (string/path checks only) |
 | `IssueGate` | `src/gate.ts` | Detect creates → resolve target repo → user override → discover → compare reads → decision |
 | `ReadTracker` | `src/track.ts` | Successful tool call → template reads → session store |
-| `OverrideListener` | `src/override.ts` | `issue-gate: override [owner/repo]` in a user prompt → session store |
+| `OverrideListener` | `src/override.ts` | a line holding only `issue-gate: override [owner/repo]` in a user prompt → session store |
 | `TemplateDiscovery` | `src/lib/template-discovery.ts` | Remote → local checkout → org `.github` fallback; repo-404 handling |
 | `SessionStore` | `src/lib/session-store.ts` | Per-session JSONL: reads, overrides, consumption, discovery cache, pruning |
 | `GitHubCli` | `src/lib/github-cli.ts` | Every `gh` call (contents, repo existence, `repo view`, GraphQL `node(id)`) |

@@ -6,7 +6,7 @@ Specs for the issue-template-gate hook process: event wiring in `hooks/hooks.jso
 
 - [x] **ITG-HOOK-002**: The issue-template-gate plugin shall register exactly one `PostToolUse` hook, with matcher `^(Read|Bash|WebFetch|mcp__.*github.*__get_file_contents)$`, that runs `bun run ${CLAUDE_PLUGIN_ROOT}/src/main.ts PostToolUse` with a 30-second timeout.
 - [x] **ITG-HOOK-003**: The issue-template-gate plugin shall register exactly one `UserPromptSubmit` hook, with no matcher, that runs `bun run ${CLAUDE_PLUGIN_ROOT}/src/main.ts UserPromptSubmit` with a 10-second timeout.
-- [ ] **ITG-HOOK-030**: The issue-template-gate plugin shall register exactly one `PreToolUse` hook, with a matcher that matches every tool name (built-in and MCP), that runs `bun run ${CLAUDE_PLUGIN_ROOT}/src/main.ts PreToolUse` with a 30-second timeout.
+- [x] **ITG-HOOK-030**: The issue-template-gate plugin shall register exactly one `PreToolUse` hook, with a matcher that matches every tool name (built-in and MCP) except `Read`, `Grep`, and `Glob`, that runs `bun run ${CLAUDE_PLUGIN_ROOT}/src/main.ts PreToolUse` with a 30-second timeout.
 - [x] **ITG-HOOK-004**: When an issue-template-gate hook process starts, it shall take the event name from the stdin JSON field `hook_event_name`, and from its first command-line argument when that field is absent or stdin is not parseable JSON.
 
 ## Output

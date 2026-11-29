@@ -25,17 +25,18 @@ Specs for keeping Claude's tool calls away from the issue-template-gate session 
 
 ## Deny behaviour
 
-- [x] **ITG-GUARD-013**: When the state guard denies a call, its reason shall be ``Blocked by issue-template-gate: this <tool> call touches the gate's own state (<detail>). Tool calls that touch the gate's own state are blocked; overrides come only from the user typing `issue-gate: override`. Do not look for another way to reach the state.``
+- [x] **ITG-GUARD-013**: When the state guard denies a call, its reason shall be ``Blocked by issue-template-gate: this <tool> call touches the gate's own state (<detail>). Tool calls that touch the gate's own state are blocked; overrides come only from the user's own prompt and do not unlock the gate's state. Do not look for another way to reach the state.``
 - [x] **ITG-GUARD-014**: A state-guard deny shall not contain the gate's override hint, and no user override shall cause the state guard to pass a call it would otherwise deny.
+- [x] **ITG-GUARD-020**: The state guard's deny text shall not contain the override phrase `issue-gate: override`, and shall state that overrides come only from the user's own prompt and do not unlock the gate's state.
 - [x] **ITG-GUARD-015**: The state guard shall decide using only the tool name, tool input, hook `cwd`, and environment, without starting any subprocess or reading any file, and shall produce no output for calls it passes.
 
 ## Other tools
 
-- [ ] **ITG-GUARD-019**: When a `PreToolUse` call to any tool other than Bash, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Read`, `Grep`, or `Glob` (MCP tools included) has a string value anywhere in its tool input that resolves, as in ITG-GUARD-003, to a protected path, or that contains a protected directory spelled as in ITG-GUARD-010, the state guard shall deny the call.
+- [x] **ITG-GUARD-019**: When a `PreToolUse` call to any tool other than Bash, `Write`, `Edit`, `MultiEdit`, `NotebookEdit`, `Read`, `Grep`, or `Glob` (MCP tools included) has a string value anywhere in its tool input that resolves, as in ITG-GUARD-003, to a protected path, that contains a protected directory spelled as in ITG-GUARD-010, that contains `CLAUDE_PLUGIN_DATA`, or that contains both `plugins/data` and `issue-template-gate`, the state guard shall deny the call.
 
 ## Documentation
 
-- [ ] **ITG-GUARD-018**: The issue-template-gate `README.md` shall not state that the state guard blocks reads of the state through `Read`, `Grep`, or `Glob`, and shall state that those tools are not guarded because reading the state cannot forge an override.
+- [x] **ITG-GUARD-018**: The issue-template-gate `README.md` shall not state that the state guard blocks reads of the state through `Read`, `Grep`, or `Glob`, and shall state that those tools are not guarded because reading the state cannot forge an override.
 
 ## Non-goals
 

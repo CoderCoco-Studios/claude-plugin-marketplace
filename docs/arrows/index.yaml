@@ -94,7 +94,7 @@ arrows:
     blocks: []
     blockedBy: []
     detail: issue-template-gate/hook-runtime.md
-    next: "Implement ITG-HOOK-030 (every-tool PreToolUse matcher, with ITG-GUARD-019) and ITG-HOOK-032 (override confirmation); add @spec annotations"
+    next: "Implement ITG-HOOK-032 (override confirmation); add @spec annotations"
     drift: null
 
   detection:
@@ -130,7 +130,7 @@ arrows:
     blocks: []
     blockedBy: []
     detail: issue-template-gate/gate.md
-    next: "Implement ITG-GATE-027/028/030 (whole-line override phrase) and ITG-GATE-029 (30-min generic expiry); decide repo-scoped expiry; remove takeOverride; add @spec annotations"
+    next: "Implement ITG-GATE-029 (30-min generic expiry); decide repo-scoped expiry; remove takeOverride; add @spec annotations"
     drift: null
 
   read-tracking:
@@ -154,5 +154,5 @@ arrows:
     blocks: []
     blockedBy: []
     detail: issue-template-gate/state-guard.md
-    next: "Implement ITG-GUARD-019 (deny any other tool whose input names the state, with ITG-HOOK-030); fix README per ITG-GUARD-018; add @spec annotations"
-    drift: "README.md:10, 78 say reads of the state are blocked; Read/Grep/Glob are unguarded by design (ITG-GUARD-018)"
+    next: "Add @spec annotations to older tests"
+    drift: null

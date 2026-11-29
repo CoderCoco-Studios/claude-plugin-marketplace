@@ -103,10 +103,11 @@ test('defaultRun kills a subprocess that exceeds its timeout', async () => {
 
 // --- Override phrase ----------------------------------------------------------
 
+// @spec ITG-GATE-027
 test('override phrase needs a whole word: "overrides" does not count', () => {
   expect(parseOverride('Please explain issue-gate: overrides.')).toBeUndefined();
   expect(parseOverride('issue-gate: override-ish')).toBeUndefined();
-  expect(parseOverride('issue-gate: override.')).toBeNull();
+  expect(parseOverride('issue-gate: override.')).toBeUndefined();
   expect(parseOverride('issue-gate: override o/r')).toBe('o/r');
 });
 

@@ -46,17 +46,17 @@ Each unread template line is `  - <path>: <command>`, where the command is `Read
 
 Only a generic override (one with no repo) applies (100; session-store.ts:140-147). Otherwise deny: `<prefix> could not determine the target repository. ` followed by, for a GraphQL create with an unresolvable id, ``The repositoryId `<id>` could not be resolved to a repository; check it, or pass `owner`/`name` variables instead.``, else ``Pass it explicitly: `-R owner/repo` for gh issue create, or `owner`/`name` variables (or a resolvable `repositoryId`) for a gh api graphql createIssue mutation.`` (101-107).
 
-### Override hint (templates.ts:55-62)
+### Override hint (templates.ts:51-64)
 
-``Tell the user why issue creation was blocked. If they want to skip this check, they can reply `issue-gate: override` (or `issue-gate: override <repo>`). That allows the next issue create once. You cannot do this override yourself.`` `<repo>` is the target repo when known, else `<owner/repo>`. `deny(body, repo)` appends it after a blank line (gate.ts:27-29). The crash deny in the hook runtime uses `deny(…, null)` too (main.ts:115).
+``Tell the user why issue creation was blocked. If they want to skip this check, they can reply with a line containing only `issue-gate: override` (or `issue-gate: override <repo>`). That allows the next issue create once. You cannot do this override yourself.`` `<repo>` is the target repo when known, else `<owner/repo>`. `deny(body, repo)` appends it after a blank line (gate.ts:27-29). The crash deny in the hook runtime uses `deny(…, null)` too (main.ts:115). The hint is a single line with the phrase inline in a sentence, so no line of it qualifies as an override (ITG-GATE-031): pasting a deny back records nothing.
 
 ## Override
 
 ### Recording (src/override.ts)
 
-`PHRASE` (override.ts:7) is `/issue-gate:\s*override(?![\w-])(?:[ \t]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?/i`. Today it is unanchored and case-insensitive, and `override` must end at a non-word, non-hyphen character (`overrides`, `override-ish` do not match; review-fixes.test.ts:106-111). The first match in the prompt counts. An `owner/repo` after spaces or tabs scopes the override, with trailing dots stripped (16). `onPrompt` records at most one override per prompt as `{t: 'override', id: '<ts>-<8 base36 chars>', repo, ts}` (20-25; session-store.ts:122-126).
+`LINE` (override.ts:9) is `/^issue-gate:\s*override(?:[ \t]+([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+))?$/i`. `parse` (16-22) splits the prompt on newlines, trims each line, and returns the first line that matches in full: the phrase (any letter case, optional whitespace after the colon), optionally one `owner/repo` word after spaces or tabs, and nothing else (ITG-GATE-027). Anything else on the line disqualifies it: a sentence around the phrase, wrapping backticks, a `>` quote marker, a list bullet, a trailing word or `.` (`overrides` and `override-ish` fail too; review-fixes.test.ts:106-111). An `owner/repo` scopes the override, with trailing dots stripped (ITG-GATE-030). `onPrompt` records at most one override per prompt as `{t: 'override', id: '<ts>-<8 base36 chars>', repo, ts}` (26-31; session-store.ts:122-126).
 
-**Whole-line rule (ITG-GATE-027, ITG-GATE-028; not yet in code).** An override counts only when a line of the prompt, trimmed of surrounding whitespace, is exactly `issue-gate: override` or `issue-gate: override <owner/repo>` (letter case and the whitespace between the words as today). The phrase quoted inline inside other text records nothing. Every gate deny and every guard deny contains the phrase in backticks (templates.ts:59; state-guard.ts:18), so a user who pastes a deny message to ask "why?" must not grant an any-repo override by accident; nor must a prompt that quotes the README or says "don't use issue-gate: override".
+**Why whole lines (ITG-GATE-027, ITG-GATE-028).** The gate hint quotes the phrase inline (templates.ts:59), so a user who pastes a deny message to ask "why?" must not grant an any-repo override by accident; nor must a prompt that mentions the phrase in a sentence. The state guard's deny text does not contain the phrase at all (ITG-GUARD-020).
 
 ### Matching (session-store.ts:133-148)
 
@@ -84,6 +84,7 @@ Five steps: find the templates (use the deny's list if blocked, else list the de
 | Override consumption | Reserve per create, claim after the whole call clears | Consume on match | review-fixes.test.ts:67-76: a partial deny must not burn the override. |
 | Concurrency | Exclusive-create marker file per override id | File lock; trust the JSONL | session-store.ts:150-152: concurrent hook runs cannot both use it. |
 | Phrase matching | A whole line on its own (trimmed), case-insensitive | Accept the phrase anywhere in the prompt; keep that and only reword the hint and guard text | Every deny quotes the phrase, so inline matches turn a pasted deny into an override. A line on its own still lets the user add it to a longer reply. |
+| Override examples in the README | README.md:65-66 keep `issue-gate: override` and `issue-gate: override owner/repo` on lines of their own | Decorate the examples (bullets, backticks) so a pasted README never qualifies | A user who pastes the README's example lines is choosing to send the phrase on its own line; the deny texts, which Claude relays, are what must never qualify (ITG-GATE-031, ITG-GUARD-020). |
 | Override expiry | Generic overrides expire 30 minutes after recording | No expiry | A forgotten generic override must not clear an unrelated create much later. Repo-scoped expiry is open. |
 | `SessionStore.takeOverride` | Remove | Keep as a convenience; use it in `decide` | Used only by its own test; `decide` needs reserve-then-claim, which `takeOverride` cannot express. |
 | Unknown repo | Generic override only | Any override | [inferred] A repo-scoped override cannot be matched against an unknown repo. |

@@ -4,7 +4,7 @@ The issue-template-gate hook process: event wiring, dispatch, output shapes, the
 
 ## Status
 
-**MAPPED** — not yet audited (git SHA `null`). Specs describe the code as it stands, plus two `[ ]` specs: the `PreToolUse` matcher widened to every tool (ITG-HOOK-030) and an override confirmation (ITG-HOOK-032). No `@spec` annotations yet.
+**MAPPED** — not yet audited (git SHA `null`). Specs describe the code as it stands, plus one `[ ]` spec: an override confirmation (ITG-HOOK-032). `@spec` annotations cover hooks-json.test.ts only.
 
 ## References
 
@@ -16,9 +16,11 @@ The issue-template-gate hook process: event wiring, dispatch, output shapes, the
 - docs/intent/issue-template-gate/hook-runtime/hook-runtime-design.md
 
 ### EARS
-- docs/intent/issue-template-gate/hook-runtime/hook-runtime-specs.md (30 specs: 28 `[x]`, 2 `[ ]`, 0 `[D]`; ITG-HOOK-001 and ITG-HOOK-010 retired)
+- docs/intent/issue-template-gate/hook-runtime/hook-runtime-specs.md (30 specs: 29 `[x]`, 1 `[ ]`, 0 `[D]`; ITG-HOOK-001 and ITG-HOOK-010 retired)
 
 ### Tests
+- plugins/issue-template-gate/tests/hooks-json.test.ts (event wiring, PreToolUse matcher)
+- plugins/issue-template-gate/tests/state-guard-other-tools.test.ts (non-create tools pass silently with no subprocess)
 - plugins/issue-template-gate/tests/hooks.test.ts:118-145 (output shapes, crash and torn-JSON denies, silent events)
 - plugins/issue-template-gate/tests/state-guard.test.ts:89-102, 118-133 (crash matrix)
 - plugins/issue-template-gate/tests/review-fixes.test.ts:88-102 (gate deadline, subprocess timeout), 139-147 (malformed state lines)
@@ -36,7 +38,7 @@ The issue-template-gate hook process: event wiring, dispatch, output shapes, the
 **Purpose:** Run one hook event per `bun` process, apply the plugin's error policy, and persist session state.
 
 **Key Components:**
-1. `hooks.json`: `PreToolUse` (Bash, write tools, GitHub MCP creates; 30 s), `PostToolUse` (Read, Bash, WebFetch, MCP `get_file_contents`; 30 s), `UserPromptSubmit` (all; 10 s).
+1. `hooks.json`: `PreToolUse` (every tool except Read/Grep/Glob; 30 s), `PostToolUse` (Read, Bash, WebFetch, MCP `get_file_contents`; 30 s), `UserPromptSubmit` (all; 10 s).
 2. `HookApp.handle`: guard, then detection, then gate under a 20 s deadline on `PreToolUse`; prune then track or record override elsewhere; crash matrix driven by raw-text prefilters.
 3. `runWithTimeout`: 10 s per `gh`/`git` call, prompts disabled, codes 124/127 for timeout/spawn failure.
 4. `SessionStore` storage: `${CLAUDE_PLUGIN_DATA}/sessions/<id>.jsonl` (tmpdir fallback), append-only, validated load, 7-day prune.
@@ -45,7 +47,7 @@ The issue-template-gate hook process: event wiring, dispatch, output shapes, the
 
 | Category | Spec IDs | Implemented | Deferred | Gaps |
 |----------|----------|-------------|----------|------|
-| Event wiring | ITG-HOOK-002 to ITG-HOOK-004, ITG-HOOK-030 | 3 | 0 | 1 |
+| Event wiring | ITG-HOOK-002 to ITG-HOOK-004, ITG-HOOK-030 | 4 | 0 | 0 |
 | Output | ITG-HOOK-005 to ITG-HOOK-009, ITG-HOOK-031, ITG-HOOK-032 | 6 | 0 | 1 |
 | PreToolUse ordering | ITG-HOOK-011 to ITG-HOOK-013 | 3 | 0 | 0 |
 | PreToolUse error policy | ITG-HOOK-014 to ITG-HOOK-018 | 5 | 0 | 0 |
@@ -53,11 +55,11 @@ The issue-template-gate hook process: event wiring, dispatch, output shapes, the
 | Fail silent | ITG-HOOK-023 | 1 | 0 | 0 |
 | Session-state storage | ITG-HOOK-024 to ITG-HOOK-029 | 6 | 0 | 0 |
 
-**Summary:** 28 of 30 active specs implemented; 2 gaps (ITG-HOOK-030, ITG-HOOK-032).
+**Summary:** 29 of 30 active specs implemented; 1 gap (ITG-HOOK-032).
 
 ## Key Findings
 
-1. **`PreToolUse` matcher is a fixed tool list** (hooks.json:5), so a write-capable MCP tool never reaches the state guard. ITG-HOOK-030 widens it to every tool; the guard rule for those tools is ITG-GUARD-019 (state-guard). `Read`/`Grep`/`Glob` then reach the guard and pass by design (ITG-GUARD-016 `[D]`).
+1. **`PreToolUse` matcher reaches every tool except `Read`, `Grep`, `Glob`** (hooks.json:5), so the state guard sees write-capable MCP tools (ITG-GUARD-019). Non-create tools pass with no output and no subprocess: detection returns nothing for them (gate.ts:41-51).
 2. **No confirmation on override.** `UserPromptSubmit` prints nothing (main.ts:101, 105), so the user cannot tell an override was recorded (ITG-HOOK-032).
 3. **`AppOptions.env` does not reach detection.** `IssueGate.detect` reads `process.env.GH_REPO` directly (gate.ts:46); `fromEnv` passes no env (main.ts:40-41). The injected environment covers only the guard.
 4. **Deadline does not cancel subprocesses** (main.ts:28-34); `process.exit(0)` (main.ts:123) ends bun.
@@ -65,13 +67,10 @@ The issue-template-gate hook process: event wiring, dispatch, output shapes, the
 
 ## Work Required
 
-### Must Fix
-1. ITG-HOOK-030: change the `PreToolUse` matcher in hooks.json to match every tool, together with ITG-GUARD-019; test that an unrelated tool passes with no output and no subprocess.
-
 ### Should Fix
-2. ITG-HOOK-032: print a confirmation when `UserPromptSubmit` records an override; settle the output shape (design Open Question 6).
-3. Decide whether `AppOptions.env` should feed `IssueGate.detect` (testability of session `GH_REPO`).
-4. Add `@spec` annotations to `main.ts`, `run.ts`, `session-store.ts`, and the tests listed above.
+1. ITG-HOOK-032: print a confirmation when `UserPromptSubmit` records an override; settle the output shape (design Open Question 6).
+2. Decide whether `AppOptions.env` should feed `IssueGate.detect` (testability of session `GH_REPO`).
+3. Add `@spec` annotations to `main.ts`, `run.ts`, `session-store.ts`, and the tests listed above.
 
 ### Nice to Have
-5. Kill in-flight subprocesses when the deadline fires.
+4. Kill in-flight subprocesses when the deadline fires.

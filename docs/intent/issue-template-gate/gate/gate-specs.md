@@ -17,15 +17,16 @@ Specs for the issue gate's per-call decision, its deny and context texts, the us
 
 ## Override hint
 
-- [x] **ITG-GATE-011**: Every deny produced by the issue gate (including the hook-runtime crash and deadline denies) shall end with a blank line followed by the override hint: ``Tell the user why issue creation was blocked. If they want to skip this check, they can reply `issue-gate: override` (or `issue-gate: override <repo>`). That allows the next issue create once. You cannot do this override yourself.``
+- [x] **ITG-GATE-011**: Every deny produced by the issue gate (including the hook-runtime crash and deadline denies) shall end with a blank line followed by the override hint: ``Tell the user why issue creation was blocked. If they want to skip this check, they can reply with a line containing only `issue-gate: override` (or `issue-gate: override <repo>`). That allows the next issue create once. You cannot do this override yourself.``
+- [x] **ITG-GATE-031**: The gate's override hint shall tell the user to reply with a line containing only `issue-gate: override`, optionally followed by `owner/repo`, and shall contain no line that qualifies as an override under ITG-GATE-027.
 - [x] **ITG-GATE-012**: The gate's override hint shall name the create's target repo in place of `<repo>` when it is known, and the literal `<owner/repo>` otherwise.
 
 ## Override recording
 
 - [x] **ITG-GATE-013**: The issue-template-gate plugin shall record user overrides only from `UserPromptSubmit` hook input, and from no `PreToolUse` or `PostToolUse` tool input.
-- [ ] **ITG-GATE-027**: When a line of a `UserPromptSubmit` prompt, with leading and trailing whitespace removed, consists of `issue-gate:`, optional whitespace, and `override` (any letter case), optionally followed by one or more spaces or tabs and an `<owner>/<repo>` word, and nothing else, the override listener shall append one `override` event with a new unique id to the session state.
-- [ ] **ITG-GATE-028**: If the override phrase appears in a `UserPromptSubmit` prompt only inline, on a line that holds other text (for example a pasted deny message that quotes `` `issue-gate: override` ``), then the override listener shall record no override.
-- [ ] **ITG-GATE-030**: When the first prompt line that qualifies under ITG-GATE-027 ends with a word of the form `<[A-Za-z0-9_.-]+>/<[A-Za-z0-9_.-]+>`, the override listener shall scope the recorded override to that repo with trailing dots removed; when it ends at `override`, it shall record a generic override that applies to any repo.
+- [x] **ITG-GATE-027**: When a line of a `UserPromptSubmit` prompt, with leading and trailing whitespace removed, consists of `issue-gate:`, optional whitespace, and `override` (any letter case), optionally followed by one or more spaces or tabs and an `<owner>/<repo>` word, and nothing else, the override listener shall append one `override` event with a new unique id to the session state. A line that carries any other character, such as wrapping backticks, a leading quote marker (`>`), or a list bullet (`-`, `*`), does not qualify.
+- [x] **ITG-GATE-028**: If the override phrase appears in a `UserPromptSubmit` prompt only inline, on a line that holds other text (for example a pasted deny message that quotes `` `issue-gate: override` ``), then the override listener shall record no override.
+- [x] **ITG-GATE-030**: When the first prompt line that qualifies under ITG-GATE-027 ends with a word of the form `<[A-Za-z0-9_.-]+>/<[A-Za-z0-9_.-]+>`, the override listener shall scope the recorded override to that repo with trailing dots removed; when it ends at `override`, it shall record a generic override that applies to any repo.
 - [x] **ITG-GATE-016**: The override listener shall record at most one override per `UserPromptSubmit` prompt.
 
 ## Override use

@@ -30,30 +30,34 @@ Guiding principles visible in the code:
 
 `expand(p, cwd)` (50-58) replaces a leading `~`, every `$HOME`/`${HOME}`, and every `$CLAUDE_PLUGIN_DATA`/`${CLAUDE_PLUGIN_DATA}` (defaulting to `<home>/.claude/plugins/data/issue-template-gate` when unset), then resolves against `cwd` (or `/`), which normalises `..`.
 
-## Checks (StateGuard.check, state-guard.ts:78-97)
+## Checks (StateGuard.check, state-guard.ts:102-132)
 
 **Write tools** (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`; 11, 80-85): take `file_path`, else `notebook_path`; no string path passes. Deny when the expanded path is protected. The detail is the resolved path.
 
-**Bash** (86-96), in order, first hit denies:
+`Read`, `Grep`, and `Glob` return null first (13, 104).
+
+**Bash** (112-118), in order, first hit denies:
 
 1. The hook's `cwd` resolves inside a protected location (`runs inside <dir>`).
 2. The command text contains `CLAUDE_PLUGIN_DATA`.
 3. It contains both `plugins/data` and `issue-template-gate`.
 4. It contains `plugins/data` and a `cd` followed by whitespace at the start or after whitespace, `;`, `&`, `|`, or `(` (`changes into the plugins data directory`).
-5. It contains any protected directory, or `<home>/.claude/plugins/data/issue-template-gate`, spelled absolute or, under home, as `~/…`, `$HOME/…`, or `${HOME}/…` (67-76, 93-95).
-6. `relativeReach` (99-121): walk the tokenized simple commands; for each whose first word is exactly `cd`, expand its first non-flag argument (default `~`; `cd -` therefore counts as `cd ~`) against the current directory, and deny if it is protected. Then split the whole command on whitespace and `; & | < > ( ) ' " \` =`, drop words starting with `-`, and deny if any word expands into a protected location relative to the hook's `cwd` or any `cd` target.
+5. It contains any protected directory, or `<home>/.claude/plugins/data/issue-template-gate`, spelled absolute or, under home, as `~/…`, `$HOME/…`, or `${HOME}/…` (spellings, mentions 92-100).
+6. `relativeReach` (140-157): walk the tokenized simple commands; for each whose first word is exactly `cd`, expand its first non-flag argument (default `~`; `cd -` therefore counts as `cd ~`) against the current directory, and deny if it is protected. Then split the whole command on whitespace and `; & | < > ( ) ' " \` =`, drop words starting with `-`, and deny if any word expands into a protected location relative to the hook's `cwd` or any `cd` target.
 
-Every other tool name passes today (86).
+Rules 2, 3, and 5 share `mentions` (92-100).
 
-**Other tools (ITG-GUARD-019, not yet in code).** With the matcher widened to every tool (hook-runtime ITG-HOOK-030), the guard checks every tool other than Bash, the four write tools, and `Read`/`Grep`/`Glob`: it walks every string value in the tool input, at any nesting depth, and denies when one resolves (as `expand` does) to a protected path or contains a protected directory spelled as in Bash rule 5. The detail is the matched path. This covers write-capable MCP tools such as a filesystem server's `write_file`, whose input keys the guard cannot know in advance.
+**Other tools (ITG-GUARD-019; checkOther, 125-132).** The hook matcher reaches every tool except `Read`/`Grep`/`Glob` (hook-runtime ITG-HOOK-030). For every tool other than Bash and the four write tools, the guard walks every string value in the tool input, at any nesting depth (`strings`, 16-20), and denies when one resolves (as `expand` does) to a protected path, or when `mentions` matches it (Bash rules 2, 3, and 5). The detail is the resolved path or the matched mention. This covers write-capable MCP tools such as a filesystem server's `write_file`, whose input keys the guard cannot know in advance.
 
-**Read, Grep, Glob (ITG-GUARD-016, `[D]`).** These pass whatever their path. README.md:10 and :78 currently say reads of the state are blocked; ITG-GUARD-018 brings the README in line.
+**Read, Grep, Glob (ITG-GUARD-016, `[D]`).** These pass whatever their path, and the hook does not run for them. The README says they are not guarded because reading the state cannot forge an override (ITG-GUARD-018).
 
-The deny text (`guardReason`, 14-20):
+The deny text (`guardReason`, 22-33):
 
-> Blocked by issue-template-gate: this `<Tool>` call touches the gate's own state (`<detail>`). Tool calls that touch the gate's own state are blocked; overrides come only from the user typing `issue-gate: override`. Do not look for another way to reach the state.
+> Blocked by issue-template-gate: this `<Tool>` call touches the gate's own state (`<detail>`). Tool calls that touch the gate's own state are blocked; overrides come only from the user's own prompt and do not unlock the gate's state. Do not look for another way to reach the state.
 
-The guard also exposes `suspicious(raw)` (45-48), used by the hook runtime's crash handling: true when the raw hook input contains `CLAUDE_PLUGIN_DATA`, `issue-template-gate`, or `plugins/data`.
+It never contains the override phrase, so a pasted guard deny cannot read as an override (ITG-GUARD-020).
+
+The guard also exposes `suspicious(raw)` (58-61), used by the hook runtime's crash handling: true when the raw hook input contains `CLAUDE_PLUGIN_DATA`, `issue-template-gate`, or `plugins/data`.
 
 ## Decisions & Alternatives
 
@@ -62,6 +66,7 @@ The guard also exposes `suspicious(raw)` (45-48), used by the hook runtime's cra
 | Guard placement | First step of the same `PreToolUse` hook | A separate hook; OS permissions | main.ts:85-89. [inferred] One process, and the guard runs before any create logic can be confused. |
 | Read access | `Read`, `Grep`, `Glob` not guarded; Bash blocked whatever the verb | Guard `Read`, `Grep`, and `Glob` too | Reading the state cannot forge an override or a read. Bash stays verb-agnostic because text matching cannot tell a read from a write. |
 | Tools covered | Every tool except `Read`/`Grep`/`Glob`, by any input string naming the state | The five built-in tools only, with write-capable MCP tools recorded as a known limit | An MCP write into the state would forge an override, and it is not obfuscation. Input keys of MCP tools are unknown, so every string is checked. |
+| Input strings checked (other tools) | Every string value at any depth of the tool input | Check only path-like keys (`path`, `file_path`, …) | Block over guess: input keys of other tools are unknown, so a key-based rule would have to guess which strings are paths. Blocking a call that merely mentions the state costs nothing, since no tool needs to name the state. |
 | Matching | Text and resolved paths only | Run the command in a sandbox; inspect the filesystem | state-guard.ts:3. [inferred] No subprocesses keeps every guarded call cheap and side-effect free. |
 | Broad text rules | Any mention of `CLAUDE_PLUGIN_DATA`, or `plugins/data` with the plugin name | Exact paths only | [inferred] Catches spellings path resolution cannot (globs like `issue-template-gate*`, state-guard.test.ts:63-65). |
 | Deny text | Explicit "do not look for another way", no override hint | Reuse the gate's deny | state-guard.ts:13, README.md:82: the user override never unlocks state access. |
