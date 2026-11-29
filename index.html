@@ -32,7 +32,6 @@
     .card-desc { font-size: 0.85rem; color: #6b7280; line-height: 1.5; flex: 1; }
     .card-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
     .tag { background: #f3f4f6; color: #6b7280; font-size: 0.72rem; border-radius: 999px; padding: 3px 9px; }
-    .badge-example { background: #ede9fe; color: #5b21b6; }
     .card-cmd { background: #1e1e2e; color: #a6e3a1; font-family: monospace; font-size: 0.8rem; border-radius: 6px; padding: 8px 10px; }
 
     footer { border-top: 1px solid #e5e7eb; background: #fff; text-align: center; padding: 16px; font-size: 0.8rem; color: #9ca3af; }
@@ -130,9 +129,7 @@
         <div class="card-desc">${esc(p.description)}</div>
         <div class="card-cmd">/plugin install ${esc(p.name)}@${marketplaceName}</div>
         <div class="card-meta">
-          ${p.version ? `<span class="tag">v${esc(p.version)}</span>` : ""}
           ${p.license ? `<span class="tag">${esc(p.license)}</span>` : ""}
-          ${p.category === "example" ? '<span class="tag badge-example">example</span>' : ""}
           ${(p.keywords ?? []).map(k => `<span class="tag">${esc(k)}</span>`).join("")}
         </div>
       </div>
