@@ -36,7 +36,7 @@ Each entry (marketplace.json:8-61), in this key order (MKT-CAT-003, MKT-CAT-004)
 
 There is one entry per plugin directory (MKT-CAT-002) and no `version` key (MKT-CAT-007). CI enforces the structural parts: that every directory is listed, unique names, and the `source` and name consistency (MKT-CI-019..022). Key order, the extra keys (`repository`, `keywords`, `category`), and description alignment hold today but are not yet checked. They are documented rules, so each is owed a CI check (MKT-CI-042, MKT-CI-043; see [../ci/ci-design.md](../ci/ci-design.md)).
 
-The top-level `description` reads "A community marketplace of Claude Code plugins." (marketplace.json:3), while README.md:3 says "maintained by CoderCoco". This is a difference in wording only.
+The top-level `description` reads "CoderCoco's plugins for Claude Code." (marketplace.json:3), while README.md:3 says "maintained by CoderCoco". This is a difference in wording only.
 
 ## Pages site (index.html, .nojekyll)
 
@@ -49,9 +49,9 @@ The top-level `description` reads "A community marketplace of Claude Code plugin
 │     CoderCoco's Claude Code Plugins      │ ← hero, links claude.ai/code (48-54)
 ├──────────────────────────────────────────┤
 │ # 1. Add this marketplace…               │ ← static install box (57-62)
-│ /plugin marketplace add CoderCoco/…      │
+│ /plugin marketplace add CoderCoco-Studi… │
 │ # 2. Install a plugin                    │
-│ /plugin install pr-watch@codercoco-…     │
+│ /plugin install pr-watch@codercoco-plug… │
 │                                          │
 │ Available Plugins                        │
 │ ┌──────────┐ ┌──────────┐ ┌──────────┐   │ ← #plugin-list grid (28, 65)
@@ -86,7 +86,7 @@ The install box is static HTML (57-62, MKT-CAT-019). Its example plugin and mark
 ## Install documentation
 
 - Install commands: README.md:18-32 and CLAUDE.md:55-60 (MKT-CAT-020). README lists one install line per plugin. CLAUDE.md uses the `<plugin-name>` placeholder.
-- Plugin table with versions: README.md:9-16 (MKT-CAT-021). The versions currently match each `plugin.json` (0.2.1, 0.1.0, 0.3.1). The table is maintained by hand; CI does not yet compare it with `plugin.json` (MKT-CI-048).
+- Plugin table with versions: README.md:9-16 (MKT-CAT-021). The versions currently match each `plugin.json` (0.2.2, 0.1.1, 0.4.1). The table is maintained by hand; CI does not yet compare it with `plugin.json` (MKT-CI-048).
 - Runtime prerequisite: `bun` on `PATH` for `pr-watch` and `issue-template-gate` (README.md:34, MKT-CAT-022).
 - Docs link: README.md:105 points to https://code.claude.com/docs. The page hero links https://claude.ai/code (index.html:51).
 
