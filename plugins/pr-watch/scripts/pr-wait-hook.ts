@@ -13,8 +13,11 @@ import { join } from 'node:path';
 /** Optional leading `VAR=value` assignments (value bare or quoted). */
 const ASSIGNMENTS = String.raw`(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s;&|()]*)\s+)*`;
 
-/** A command position: start of the command or a line, or after ; && || | ( $( . */
-const POSITION = String.raw`(?:^|[;|(\n]|&&)[ \t]*` + ASSIGNMENTS;
+/** Shell words after which the next word is still a command: `if git push; then …`. */
+const KEYWORDS = String.raw`(?:(?:if|then|else|elif|do|while|until|time|!)[ \t]+)*`;
+
+/** A command position: start of the command or a line, or after ; && || | ( $( { , then any keywords. */
+const POSITION = String.raw`(?:^|[;|({\n]|&&)[ \t]*` + KEYWORDS + ASSIGNMENTS;
 
 /** `git push` or `git -C <path> push` at a command position; group 1 is the `<path>` as written. */
 const PUSH = new RegExp(POSITION + String.raw`git(?:\s+-C\s+("[^"]*"|'[^']*'|\S+))?\s+push(?=$|[\s;&|)])`, 'md');
@@ -27,15 +30,34 @@ const HEREDOC = /^<<-?[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/;
 /**
  * Returns `command` with text that cannot start a command replaced by `_`: the inside of
  * quoted strings (except `$( … )` inside double quotes, which runs), backslash-escaped
- * characters, and heredoc bodies. Same length as the input, so match offsets map back. Pure.
+ * characters, and heredoc bodies (except `$( … )` in a body whose delimiter is unquoted).
+ * Here-strings (`<<<`) have no body. Same length as the input, so match offsets map back. Pure.
  * @spec PRW-WAIT-086
  */
 export function maskInert(command: string): string {
   const out = command.split('');
   const n = command.length;
-  const heredocs: string[] = [];
+  const heredocs: { delim: string; quoted: boolean }[] = [];
   const mask = (from: number, to: number) => {
     for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = '_';
+  };
+
+  // A heredoc body is literal text, except that an unquoted delimiter lets `$( … )` run.
+  const maskBody = (from: number, to: number, quoted: boolean) => {
+    let k = from;
+    while (k < to) {
+      if (!quoted && command[k] === '$' && command[k + 1] === '(') {
+        let depth = 0;
+        for (; k < to; k++) {
+          if (command[k] === '(') depth++;
+          else if (command[k] === ')' && --depth === 0) break;
+        }
+        k++;
+      } else {
+        mask(k, k + 1);
+        k++;
+      }
+    }
   };
 
   let i = 0;
@@ -69,19 +91,22 @@ export function maskInert(command: string): string {
         }
       }
       i = j + 1;
-    } else if (ch === '<' && command[i + 1] === '<' && command[i + 2] !== '<') {
+    } else if (ch === '<' && command[i + 1] === '<' && command[i + 2] === '<') {
+      // Here-string: one operator, no body.
+      i += 3;
+    } else if (ch === '<' && command[i + 1] === '<') {
       const m = HEREDOC.exec(command.slice(i));
-      if (m) heredocs.push(m[2]!);
+      if (m) heredocs.push({ delim: m[2]!, quoted: m[1] !== '' });
       i += m ? m[0].length : 2;
     } else if (ch === '\n' && heredocs.length > 0) {
       // Heredoc bodies start on the next line and run to a line holding only the delimiter.
       let j = i + 1;
-      for (const delim of heredocs) {
+      for (const { delim, quoted } of heredocs) {
         while (j < n) {
           const nl = command.indexOf('\n', j);
           const end = nl === -1 ? n : nl;
           const done = command.slice(j, end).replace(/^\t+/, '') === delim;
-          if (!done) mask(j, end);
+          if (!done) maskBody(j, end, quoted);
           j = end + 1;
           if (done) break;
         }

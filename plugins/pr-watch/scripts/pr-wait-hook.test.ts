@@ -99,6 +99,8 @@ test('separators inside quoted text or heredoc bodies are not command positions'
     'git commit -m "a \\" ; git push"',
     "cat <<'EOF' > f\ngit push\nEOF",
     'cat <<-EOF > f\n\tx; gh pr create\n\tEOF',
+    "cat <<'EOF'\n$(gh pr create --fill)\nEOF",
+    'echo if git push',
   ]) {
     expect(reminderFor(cmd, SCRIPT)).toBeNull();
   }
@@ -111,6 +113,12 @@ test('real separators still fire after quoted text and heredocs', () => {
     'git commit -m "done; ok" && git push',
     'cat <<EOF > f\ngit push\nEOF\ngit push',
     'url="$(gh pr create --fill)"',
+    'if git push; then :; fi',
+    'while true; do gh pr checks 7; done',
+    'set -e; ! git push',
+    '{ git push; }',
+    'cat <<< hello\ngit push',
+    'cat <<EOF\n$(gh pr create --fill)\nEOF',
   ]) {
     expect(reminderFor(cmd, SCRIPT)).not.toBeNull();
   }
