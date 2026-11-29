@@ -1,0 +1,158 @@
+schema_version: 2
+last_updated: 2026-11-28
+
+taxonomy:
+  marketplace:
+    - catalog
+    - ci
+
+arrows:
+  marketplace:
+    status: MAPPED
+    parent: null
+    children: [catalog, ci]
+    detail: ../intent/marketplace/marketplace-design.md
+
+  catalog:
+    status: MAPPED
+    parent: marketplace
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: marketplace/catalog.md
+    next: "Land CI checks for MKT-CAT-003/004/006/021 (MKT-CI-042 key order and required repository/keywords/category, 043, 048); add @spec annotations"
+    drift: null
+
+  ci:
+    status: MAPPED
+    parent: marketplace
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: marketplace/ci.md
+    next: "Close version-gate gaps MKT-CI-037..041, validator gaps MKT-CI-020 and MKT-CI-024, and documented-rule gaps MKT-CI-042, 043, 045..048; add @spec annotations and tests for untested specs"
+    drift: null
+
+  pr-watch:
+    status: MAPPED
+    parent: null
+    children: [pr-open, watcher]
+    detail: ../intent/pr-watch/pr-watch-design.md
+
+  pr-open:
+    status: MAPPED
+    parent: pr-watch
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: pr-watch/pr-open.md
+    next: "Step 7: parse owner/name from the gh pr create URL (PRW-OPEN-024); fetch base and stop on unpushed stack base (027, 028); issue-detection edges (025, 026); title regex ! and revert (014); temp body file (029); investigate missing skill-listing description (023)"
+    drift: "Watcher --repo comes from gh repo view nameWithOwner instead of the PR URL (PRW-OPEN-024)"
+
+  watcher:
+    status: MAPPED
+    parent: pr-watch
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: pr-watch/watcher.md
+    next: "Terminal line at first poll and state-based wording (PRW-WATCH-042, 033); reject non-github.com URLs (012, 073, 074); skill text fixes (043, 044, 056, 064); identity keys (061, 062); tests for main, backoff, isDone, fetchSnapshot, PR closed (067..071); README (050..054, 072); comment and snippet hygiene (057, 065, 066); add @spec annotations"
+    drift: "Terminal wording uses mergedAt not state (PRW-WATCH-033); URL pattern accepts any host (PRW-WATCH-012); skill table shows workflow/name for status contexts and a closed review-decision list (043, 064)"
+
+  model-skills:
+    status: MAPPED
+    parent: null
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: model-skills.md
+    next: "Implement 12 [ ] specs: haiku carve-out (MSK-039, MSK-042), Fable fallback opus/xhigh (MSK-013, MSK-041), table placement (MSK-040, MSK-043), one-step escalation (MSK-047, MSK-048, MSK-051), aliases only (MSK-044), MSK-046, MSK-050"
+    drift: "Skill and reference files lag the specs: determine-model/SKILL.md:47, determine-effort/SKILL.md:16-19,28,44, effort-levels.md:3,12,13, model-routing.md:13-16,31,32, README.md:19,26"
+
+  issue-template-gate:
+    status: MAPPED
+    parent: null
+    children: [hook-runtime, detection, discovery, gate, read-tracking, state-guard]
+    detail: ../intent/issue-template-gate/issue-template-gate-design.md
+
+  hook-runtime:
+    status: MAPPED
+    parent: issue-template-gate
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: issue-template-gate/hook-runtime.md
+    next: "Implement ITG-HOOK-030 (every-tool PreToolUse matcher, with ITG-GUARD-019) and ITG-HOOK-032 (override confirmation); add @spec annotations"
+    drift: null
+
+  detection:
+    status: MAPPED
+    parent: issue-template-gate
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: issue-template-gate/detection.md
+    next: "Implement ITG-DET-027 (GraphQL fallback limited to the step's own text) and ITG-DET-028 (non-github.com --hostname passes ungated); remove segments/ghRepoEnv/via; add @spec annotations"
+    drift: "README.md:23 lists fewer wrappers than shell-tokenizer.ts:15-29 strips (ITG-DET-029)"
+
+  discovery:
+    status: MAPPED
+    parent: issue-template-gate
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: issue-template-gate/discovery.md
+    next: "Implement ITG-DISC-022 (case-insensitive remote legacy files) and ITG-DISC-021 (URL-encode contents paths); add @spec annotations"
+    drift: "README.md:29 says matching is case-insensitive; remote legacy-file lookups are exact-case (ITG-DISC-022)"
+
+  gate:
+    status: MAPPED
+    parent: issue-template-gate
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: issue-template-gate/gate.md
+    next: "Implement ITG-GATE-027/028/030 (whole-line override phrase) and ITG-GATE-029 (30-min generic expiry); decide repo-scoped expiry; remove takeOverride; add @spec annotations"
+    drift: null
+
+  read-tracking:
+    status: MAPPED
+    parent: issue-template-gate
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: issue-template-gate/read-tracking.md
+    next: "Implement ITG-READ-020 (session GH_REPO for placeholders) and ITG-READ-018/019 (output sent elsewhere); pin ITG-READ-024..026 with tests; add @spec annotations"
+    drift: "README.md:36 says reads showing none of a file do not count, but redirects to files and sed -i still count; it also omits batcat/gawk (ITG-READ-023)"
+
+  state-guard:
+    status: MAPPED
+    parent: issue-template-gate
+    sampled: 2026-11-28
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: issue-template-gate/state-guard.md
+    next: "Implement ITG-GUARD-019 (deny any other tool whose input names the state, with ITG-HOOK-030); fix README per ITG-GUARD-018; add @spec annotations"
+    drift: "README.md:10, 78 say reads of the state are blocked; Read/Grep/Glob are unguarded by design (ITG-GUARD-018)"
