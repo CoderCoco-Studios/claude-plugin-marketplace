@@ -110,7 +110,7 @@ The user types `issue-gate: override` (optionally with `owner/repo`) as a line o
 
 Rules that more than one child carries:
 
-- **Every tool reaches the guard.** The `PreToolUse` matcher matches every tool, MCP tools included (hook-runtime, ITG-HOOK-030), and the state guard denies any tool call whose input names a protected state path, whatever the tool (state-guard, ITG-GUARD-019). A write-capable MCP tool (for example a filesystem server's `write_file`) therefore cannot forge an override. The one exception is the read-only built-in tools `Read`, `Grep`, and `Glob`, which the guard passes (ITG-GUARD-016 `[D]`), because reading the state cannot forge an override; the README says so instead of claiming reads are blocked (ITG-GUARD-018).
+- **Every tool reaches the guard.** The `PreToolUse` matcher matches every tool, MCP tools included, except `Read`, `Grep`, and `Glob` (hook-runtime, ITG-HOOK-030), and the state guard denies any tool call whose input names a protected state path, whatever the tool (state-guard, ITG-GUARD-019). A write-capable MCP tool (for example a filesystem server's `write_file`) therefore cannot forge an override. The one exception is the read-only built-in tools `Read`, `Grep`, and `Glob`, which the hook skips and the guard would pass (ITG-GUARD-016 `[D]`), because reading the state cannot forge an override; the README says so instead of claiming reads are blocked (ITG-GUARD-018).
 - **github.com only.** Creates on another host pass through ungated (detection, ITG-DET-028), matching the non-goal below.
 
 ### Shared state

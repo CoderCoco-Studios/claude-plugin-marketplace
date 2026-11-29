@@ -34,7 +34,8 @@ async function decide(raw: string) {
 function expectGuardDeny(o: { permissionDecision: string; permissionDecisionReason: string } | null) {
   expect(o?.permissionDecision).toBe('deny');
   expect(o?.permissionDecisionReason).toContain("Tool calls that touch the gate's own state are blocked");
-  expect(o?.permissionDecisionReason).toContain('overrides come only from the user typing `issue-gate: override`');
+  expect(o?.permissionDecisionReason).toContain("overrides come only from the user's own prompt and do not unlock the gate's state");
+  expect(o?.permissionDecisionReason).not.toContain('issue-gate: override');
   // The user override must not unlock state access: no override hint on guard denies.
   expect(o?.permissionDecisionReason).not.toContain(overrideHint(null));
   expect(o?.permissionDecisionReason).not.toContain('That allows the next issue create once');

@@ -84,10 +84,10 @@ test('unresolvable target repo → deny with override hint', async () => {
 
 test('user override allows the next create once; the one after is denied again', async () => {
   const d = deps(fakeRun({ 'gh api': fail() }));
-  expect(parseOverride('please issue-gate: override cli/cli.')).toBe('cli/cli');
+  expect(parseOverride('please\nissue-gate: override cli/cli.')).toBe('cli/cli');
   expect(parseOverride('Issue-Gate: override')).toBeNull();
   expect(parseOverride('file an issue')).toBeUndefined();
-  expect(override(prompt('ok, issue-gate: override'), d)).toBe(true);
+  expect(override(prompt('ok,\nissue-gate: override'), d)).toBe(true);
   const r1 = await gate(pre('gh issue create -R o/r'), d);
   expect(r1?.decision === 'context' && r1.context).toContain('overrode');
   const r2 = await gate(pre('gh issue create -R o/r'), d);

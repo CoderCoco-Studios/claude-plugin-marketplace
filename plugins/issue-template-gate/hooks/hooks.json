@@ -2,7 +2,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^(Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*github.*__(create_issue|issue_write))$",
+        "matcher": "^(?!(?:Read|Grep|Glob)$).*",
         "hooks": [
           { "type": "command", "command": "bun", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/src/main.ts", "PreToolUse"], "timeout": 30 }
         ]

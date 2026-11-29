@@ -20,13 +20,11 @@ Guiding principles visible in the code:
 
 | Event | Matcher | Command | Timeout |
 |-------|---------|---------|---------|
-| `PreToolUse` | `^(Bash\|Write\|Edit\|MultiEdit\|NotebookEdit\|mcp__.*github.*__(create_issue\|issue_write))$` (hooks.json:5) | `bun run ${CLAUDE_PLUGIN_ROOT}/src/main.ts PreToolUse` | 30 s (hooks.json:7) |
+| `PreToolUse` | `^(?!(?:Read\|Grep\|Glob)$).*`: every tool except `Read`, `Grep`, `Glob` (hooks.json:5) | `bun run ${CLAUDE_PLUGIN_ROOT}/src/main.ts PreToolUse` | 30 s (hooks.json:7) |
 | `PostToolUse` | `^(Read\|Bash\|WebFetch\|mcp__.*github.*__get_file_contents)$` (hooks.json:13) | `… main.ts PostToolUse` | 30 s (hooks.json:15) |
 | `UserPromptSubmit` | none (every prompt) | `… main.ts UserPromptSubmit` | 10 s (hooks.json:22) |
 
-`Write`, `Edit`, `MultiEdit`, and `NotebookEdit` are matched only so the state guard sees them; detection ignores them (gate.ts:46-48).
-
-**Target wiring (ITG-HOOK-030, not yet in code).** The `PreToolUse` matcher matches every tool, MCP tools included, so the state guard sees any tool that could write the state, such as a filesystem MCP server's `write_file` (parent "Shared rules"). Detection still reports creates only for Bash and the two GitHub MCP patterns, and every other tool that passes the guard prints nothing without a subprocess (ITG-HOOK-012). The guard passes `Read`, `Grep`, and `Glob` by design (state-guard child).
+**PreToolUse wiring (ITG-HOOK-030).** The `PreToolUse` matcher matches every tool, MCP tools included, except `Read`, `Grep`, and `Glob`, so the state guard sees any tool that could write the state, such as a filesystem MCP server's `write_file` (parent "Shared rules"). Detection still reports creates only for Bash and the two GitHub MCP patterns, and every other tool that passes the guard prints nothing without a subprocess (ITG-HOOK-012). `Read`, `Grep`, and `Glob` are left out because they are the most frequent calls and the guard would pass them anyway (state-guard ITG-GUARD-016 `[D]`).
 
 ## Dispatch (src/main.ts HookApp.handle)
 
@@ -94,7 +92,7 @@ This segment owns the storage half of `SessionStore`. The event semantics belong
 | Subprocess timeout | 10 s per `gh`/`git` call, kill on expiry | No per-call limit | run.ts:11: well under the 30 s hook timeout. |
 | Crash prefilters | Raw-text checks for `issue` and the state names | Deny every crash; pass every crash | main.ts:77-80. [inferred] Fail closed only where a crash could hide a create or a state touch, so unrelated tools keep working. |
 | Prune trigger | Every non-PreToolUse run | A scheduled job; on PreToolUse | [inferred] Keeps the gate path free of extra file I/O. |
-| PreToolUse matcher | Every tool, MCP included | Named built-in tools plus GitHub MCP creates only, with write-capable MCP tools as a known limit | Parent "Shared rules": the guard must see any tool that could write the state. Unrelated tools still pass with no output and no subprocess. |
+| PreToolUse matcher | Every tool, MCP included, except `Read`, `Grep`, `Glob` | Named built-in tools plus GitHub MCP creates only, with write-capable MCP tools as a known limit; match every tool | Parent "Shared rules": the guard must see any tool that could write the state. Unrelated tools still pass with no output and no subprocess. `Read`, `Grep`, and `Glob` are the most frequent calls, so excluding them avoids starting Bun on each; they are unguarded by design (ITG-GUARD-016 `[D]`) and never create issues, so the hook has nothing to decide for them. |
 | Override feedback | `UserPromptSubmit` confirms a recorded override | Stay silent | Without it the user cannot tell whether the phrase was recognised (for example, written inline rather than on its own line). |
 | Prompts disabled in subprocesses | `GH_PROMPT_DISABLED`, `GIT_TERMINAL_PROMPT=0`, stdin ignored | Inherit the terminal | [inferred] A prompt would hang until the timeout. |
 

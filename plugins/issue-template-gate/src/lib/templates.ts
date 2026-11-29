@@ -48,14 +48,16 @@ export function safeDecode(s: string): string {
   }
 }
 
+// @spec ITG-GATE-011, ITG-GATE-012, ITG-GATE-031
 /**
- * The fixed hint appended to every deny. Built in one place so no deny path can omit it.
+ * The fixed hint appended to every deny. The phrase stays inline in a sentence, so pasting the hint
+ * back never records an override (ITG-GATE-027). Built in one place so no deny path can omit it.
  * Only the user can override (via UserPromptSubmit); Claude has no tool path that writes it.
  */
 export function overrideHint(repo: string | null): string {
   const named = repo ?? '<owner/repo>';
   return (
-    'Tell the user why issue creation was blocked. If they want to skip this check, they can reply ' +
+    'Tell the user why issue creation was blocked. If they want to skip this check, they can reply with a line containing only ' +
     `\`issue-gate: override\` (or \`issue-gate: override ${named}\`). ` +
     'That allows the next issue create once. You cannot do this override yourself.'
   );
