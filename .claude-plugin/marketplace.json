@@ -8,7 +8,7 @@
     {
       "name": "pr-watch",
       "source": "./plugins/pr-watch",
-      "description": "Open a pull request with a Conventional Commits title and stream its comments, reviews, check results, and merge/close events into the session via a Bun/TS watcher run under the Monitor tool.",
+      "description": "Open a pull request with a Conventional Commits title, stream its comments, reviews, check results, and merge/close events into the session via a Bun/TS watcher run under the Monitor tool, and wait on its CI with pr-wait, which catches merge conflicts, checks that never start, and stale heads and exits with a code that says what to do next.",
       "author": {
         "name": "CoderCoco"
       },

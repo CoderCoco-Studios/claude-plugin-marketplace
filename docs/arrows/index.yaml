@@ -1,5 +1,5 @@
 schema_version: 2
-last_updated: 2026-11-28
+last_updated: 2026-11-29
 
 taxonomy:
   marketplace:
@@ -40,7 +40,7 @@ arrows:
   pr-watch:
     status: MAPPED
     parent: null
-    children: [pr-open, watcher]
+    children: [pr-open, watcher, pr-wait]
     detail: ../intent/pr-watch/pr-watch-design.md
 
   pr-open:
@@ -66,6 +66,18 @@ arrows:
     detail: pr-watch/watcher.md
     next: "Terminal line at first poll and state-based wording (PRW-WATCH-042, 033); reject non-github.com URLs (012, 073, 074); skill text fixes (043, 044, 056, 064); identity keys (061, 062); tests for main, backoff, isDone, fetchSnapshot, PR closed (067..071); README (050..054, 072); comment and snippet hygiene (057, 065, 066); add @spec annotations"
     drift: "Terminal wording uses mergedAt not state (PRW-WATCH-033); URL pattern accepts any host (PRW-WATCH-012); skill table shows workflow/name for status contexts and a closed review-decision list (043, 064)"
+
+  pr-wait:
+    status: MAPPED
+    parent: pr-watch
+    sampled: 2026-11-29
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: pr-watch/pr-wait.md
+    next: "Audit against a live PR run (exit 0 and exit 1 paths)"
+    drift: null
 
   model-skills:
     status: MAPPED

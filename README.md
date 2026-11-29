@@ -8,7 +8,7 @@ GitHub Pages site (`index.html`) that renders the catalog in a browser.
 
 | Plugin | What it does | Version |
 | --- | --- | --- |
-| [`pr-watch`](plugins/pr-watch) | Opens a pull request with a Conventional Commits title (`/pr-open`) and streams its comments, reviews, check results, and merge/close events into the session (`/pr-watch`) via a Bun/TS watcher run under the Monitor tool. | 0.2.2 |
+| [`pr-watch`](plugins/pr-watch) | Opens a pull request with a Conventional Commits title (`/pr-open`), streams its comments, reviews, check results, and merge/close events into the session (`/pr-watch`) via a Bun/TS watcher run under the Monitor tool, and waits on its CI (`/pr-wait`), catching merge conflicts, checks that never start, and stale heads; a PostToolUse hook reminds Claude to use it. | 0.3.0 |
 | [`model-skills`](plugins/model-skills) | Picks the model (`determine-model`) and reasoning-effort level (`determine-effort`) for delegated Claude work — Agent tool, Workflow `agent()`, wmux `fanout_start`, `claude` CLI — and gives the exact snippet to apply it. | 0.1.1 |
 | [`issue-template-gate`](plugins/issue-template-gate) | Blocks GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a `/file-issue` skill for filling templates in. | 0.4.1 |
 
@@ -55,7 +55,7 @@ plugins/<plugin-name>/
 ```
 
 Not every plugin uses every directory: `model-skills` is skills + references only; `pr-watch` has
-`scripts/` with a colocated test; `issue-template-gate` has `hooks/`, `src/`, and `tests/`.
+`hooks/` and `scripts/` with colocated tests; `issue-template-gate` has `hooks/`, `src/`, and `tests/`.
 
 ## Contributing
 
