@@ -4,7 +4,7 @@ The `/pr-wait` skill, the CI waiter `pr-wait.ts`, and the PostToolUse reminder h
 
 ## Status
 
-**MAPPED** — new segment, not yet audited (git SHA `null`).
+**MAPPED** — not yet audited (git SHA `null`). All 61 specs `[x]`. Every CI waiter and hook spec (010..086) is cited by a test; the skill (001..008) and README (090) specs are prose, checked by review. `bun test` in `plugins/pr-watch`: 67 pass, 0 fail.
 
 ## References
 
@@ -60,5 +60,4 @@ None yet.
 
 ## Work Required
 
-### Must Fix
-1. Implement every PRW-WAIT spec with `@spec` annotations and tests.
+None.

@@ -99,7 +99,7 @@ Both skills derive that `owner/name` from the PR's URL (`https://github.com/<own
 | Skill | Source of the PR URL | Spec | Status |
 |-------|----------------------|------|--------|
 | `/pr-watch` | `$ARGUMENTS` when it is a URL, else `gh pr view --json number,url,state` | PRW-WATCH-006 | done (pr-watch/SKILL.md:29) |
-| `/pr-wait` | `$ARGUMENTS` when it is a URL, else `gh pr view --json number,url,state`; the waiter itself falls back to the PR's `url` when given no `owner/name` | PRW-WAIT-003, 014 | gap (new skill) |
+| `/pr-wait` | `$ARGUMENTS` when it is a URL, else `gh pr view --json number,url,state`; the waiter itself falls back to the PR's `url` when given no `owner/name` | PRW-WAIT-003, 014 | done (pr-wait/SKILL.md Step 2, pr-wait.ts) |
 | `/pr-open` | The URL `gh pr create` prints at Step 6 (pr-open/SKILL.md:65) | PRW-OPEN-024 | gap: Step 7 still passes `nameWithOwner` from `gh repo view` (pr-open/SKILL.md:24, 27, 72) |
 
 ### Shared rule 5: github.com only

@@ -76,7 +76,7 @@ arrows:
     blocks: []
     blockedBy: []
     detail: pr-watch/pr-wait.md
-    next: "Implement PRW-WAIT-001..090: skill, CI waiter, reminder hook, tests, README"
+    next: "Audit against a live PR run (exit 0 and exit 1 paths)"
     drift: null
 
   model-skills:

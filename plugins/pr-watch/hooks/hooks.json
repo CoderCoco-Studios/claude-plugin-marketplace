@@ -1,0 +1,12 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          { "type": "command", "command": "bun", "args": ["run", "${CLAUDE_PLUGIN_ROOT}/scripts/pr-wait-hook.ts"], "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}
