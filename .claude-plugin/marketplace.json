@@ -1,6 +1,6 @@
 {
-  "name": "codercoco-custom-plugin-marketplace",
-  "description": "A community marketplace of Claude Code plugins.",
+  "name": "codercoco-plugins",
+  "description": "CoderCoco's plugins for Claude Code.",
   "owner": {
     "name": "CoderCoco"
   },
@@ -13,7 +13,7 @@
         "name": "CoderCoco"
       },
       "license": "MIT",
-      "repository": "https://github.com/CoderCoco/claude-plugin-marketplace",
+      "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace",
       "keywords": [
         "github",
         "pull-request",
@@ -31,7 +31,7 @@
         "name": "CoderCoco"
       },
       "license": "MIT",
-      "repository": "https://github.com/CoderCoco/claude-plugin-marketplace",
+      "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace",
       "keywords": [
         "models",
         "effort",
@@ -49,7 +49,7 @@
         "name": "CoderCoco"
       },
       "license": "MIT",
-      "repository": "https://github.com/CoderCoco/claude-plugin-marketplace",
+      "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace",
       "keywords": [
         "github",
         "issues",

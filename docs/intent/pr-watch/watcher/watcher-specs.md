@@ -108,5 +108,5 @@ The plugin README (`plugins/pr-watch/README.md`) covers both skills and the watc
 - [ ] **PRW-WATCH-051**: The pr-watch README shall not claim that pr-watch is the first plugin in this marketplace to depend on Bun.
 - [ ] **PRW-WATCH-052**: The pr-watch README's "Which skill opens PRs?" section shall list only skills that open pull requests.
 - [ ] **PRW-WATCH-053**: The pr-watch README's sanitizing summary shall state that the watcher replaces control characters, line and paragraph separators, and zero-width and bidi format characters, and caps each text value at 120 characters.
-- [ ] **PRW-WATCH-054**: The pr-watch README shall have an Install section giving `/plugin marketplace add CoderCoco/claude-plugin-marketplace` followed by `/plugin install pr-watch@codercoco-custom-plugin-marketplace`.
+- [ ] **PRW-WATCH-054**: The pr-watch README shall have an Install section giving `/plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace` followed by `/plugin install pr-watch@codercoco-plugins`.
 - [ ] **PRW-WATCH-072**: The pr-watch README shall say to run the tests with `bun test` from the plugin directory (`plugins/pr-watch`), the same command CI runs.
