@@ -5,8 +5,8 @@ Pick the model and reasoning-effort level for work you delegate to Claude worker
 ## Install
 
 ```shell
-/plugin marketplace add CoderCoco/claude-plugin-marketplace
-/plugin install model-skills@codercoco-custom-plugin-marketplace
+/plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace
+/plugin install model-skills@codercoco-plugins
 ```
 
 ## Skills

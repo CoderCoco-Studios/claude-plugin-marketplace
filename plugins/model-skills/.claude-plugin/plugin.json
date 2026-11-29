@@ -1,10 +1,10 @@
 {
   "name": "model-skills",
   "description": "Pick the model and reasoning-effort level for delegated Claude work (Agent tool, Workflow agent(), wmux fanout_start, claude CLI) and get the exact snippet to apply it.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "CoderCoco"
   },
   "license": "MIT",
-  "repository": "https://github.com/CoderCoco/claude-plugin-marketplace"
+  "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace"
 }

@@ -55,8 +55,8 @@ Run before pushing (all need Bun):
 ## Installing from this marketplace (for users)
 
 ```shell
-/plugin marketplace add CoderCoco/claude-plugin-marketplace
-/plugin install <plugin-name>@codercoco-custom-plugin-marketplace
+/plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace
+/plugin install <plugin-name>@codercoco-plugins
 ```
 
 ## LID
