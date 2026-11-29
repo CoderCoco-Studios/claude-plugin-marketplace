@@ -16,8 +16,11 @@ const ASSIGNMENTS = String.raw`(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|[^\s
 /** Shell words after which the next word is still a command: `if git push; then …`. */
 const KEYWORDS = String.raw`(?:(?:if|then|else|elif|do|while|until|time|!)[ \t]+)*`;
 
-/** A command position: start of the command or a line, or after ; && || | ( $( { , then any keywords. */
-const POSITION = String.raw`(?:^|[;|({\n]|&&)[ \t]*` + KEYWORDS + ASSIGNMENTS;
+/**
+ * A command position: start of the command or a line, or after ; & && || | ( $( { (an `&` that
+ * is not part of a `>&`/`<&` redirection), then any keywords.
+ */
+const POSITION = String.raw`(?:^|[;|({\n]|(?<![<>])&)[ \t]*` + KEYWORDS + ASSIGNMENTS;
 
 /** `git push` or `git -C <path> push` at a command position; group 1 is the `<path>` as written. */
 const PUSH = new RegExp(POSITION + String.raw`git(?:\s+-C\s+("[^"]*"|'[^']*'|\S+))?\s+push(?=$|[\s;&|)])`, 'md');
@@ -42,11 +45,15 @@ export function maskInert(command: string): string {
     for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = '_';
   };
 
-  // A heredoc body is literal text, except that an unquoted delimiter lets `$( … )` run.
+  // A heredoc body is literal text, except that an unquoted delimiter lets `$( … )` run
+  // (possibly across lines) and backslash escapes still apply, so `\$(` stays literal.
   const maskBody = (from: number, to: number, quoted: boolean) => {
     let k = from;
     while (k < to) {
-      if (!quoted && command[k] === '$' && command[k + 1] === '(') {
+      if (!quoted && command[k] === '\\') {
+        mask(k, k + 2);
+        k += 2;
+      } else if (!quoted && command[k] === '$' && command[k + 1] === '(') {
         let depth = 0;
         for (; k < to; k++) {
           if (command[k] === '(') depth++;
@@ -102,14 +109,20 @@ export function maskInert(command: string): string {
       // Heredoc bodies start on the next line and run to a line holding only the delimiter.
       let j = i + 1;
       for (const { delim, quoted } of heredocs) {
+        // Find the delimiter line, then mask the whole body at once so a `$(` can span lines.
+        const bodyStart = j;
+        let bodyEnd = n;
         while (j < n) {
           const nl = command.indexOf('\n', j);
           const end = nl === -1 ? n : nl;
-          const done = command.slice(j, end).replace(/^\t+/, '') === delim;
-          if (!done) maskBody(j, end, quoted);
+          if (command.slice(j, end).replace(/^\t+/, '') === delim) {
+            bodyEnd = j;
+            j = end + 1;
+            break;
+          }
           j = end + 1;
-          if (done) break;
         }
+        maskBody(bodyStart, Math.min(bodyEnd, n), quoted);
       }
       heredocs.length = 0;
       // Resume after the delimiter line; its newline stays in `out`, so the next line is a command position.
