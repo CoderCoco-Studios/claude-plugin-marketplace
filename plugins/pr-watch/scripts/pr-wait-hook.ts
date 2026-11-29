@@ -31,7 +31,7 @@ const GH_PR = new RegExp(POSITION + String.raw`gh\s+pr\s+(?:create|merge|checks|
 const HEREDOC = /^<<-?[ \t]*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/;
 
 /**
- * Returns `command` with text that cannot start a command replaced by `_`: the inside of
+ * Returns `command` with text that cannot start a command replaced by `_`: comments, the inside of
  * quoted strings (except `$( … )` inside double quotes, which runs), backslash-escaped
  * characters, and heredoc bodies (except `$( … )` in a body whose delimiter is unquoted).
  * Here-strings (`<<<`) have no body. Same length as the input, so match offsets map back. Pure.
@@ -98,6 +98,12 @@ export function maskInert(command: string): string {
         }
       }
       i = j + 1;
+    } else if (ch === '#' && (i === 0 || /[\s;&|()]/.test(command[i - 1]!))) {
+      // A comment runs to the end of the line; the newline stays a command position.
+      const nl = command.indexOf('\n', i);
+      const stop = nl === -1 ? n : nl;
+      mask(i + 1, stop);
+      i = stop;
     } else if (ch === '<' && command[i + 1] === '<' && command[i + 2] === '<') {
       // Here-string: one operator, no body.
       i += 3;
