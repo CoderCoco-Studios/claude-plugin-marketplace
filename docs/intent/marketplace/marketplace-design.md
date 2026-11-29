@@ -20,7 +20,7 @@ This document holds the rules both children share. The catalog follows them, and
 
 ## Target Users
 
-- **Plugin users**: run `/plugin marketplace add CoderCoco/claude-plugin-marketplace` and `/plugin install <plugin>@codercoco-custom-plugin-marketplace` (README.md:20-32, CLAUDE.md:57-60). They need a catalog Claude Code can resolve and version numbers that move when content changes.
+- **Plugin users**: run `/plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace` and `/plugin install <plugin>@codercoco-plugins` (README.md:20-32, CLAUDE.md:57-60). They need a catalog Claude Code can resolve and version numbers that move when content changes.
 - **Contributors** (human or agent): add or change a plugin by following README.md:60-73 and CLAUDE.md:30-36, then open a pull request. They need rules short enough to follow without tooling, and fast CI feedback when they miss one.
 
 ## Goals

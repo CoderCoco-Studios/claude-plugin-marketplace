@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Claude Plugin Marketplace</title>
+  <title>CoderCoco's Claude Code Plugins</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8f9fb; color: #111; min-height: 100vh; display: flex; flex-direction: column; }
@@ -41,12 +41,12 @@
 <body>
 
 <header>
-  <span class="logo">🧩 Claude Plugin Marketplace</span>
-  <a href="https://github.com/CoderCoco/claude-plugin-marketplace" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+  <span class="logo">🧩 CoderCoco's Claude Code Plugins</span>
+  <a href="https://github.com/CoderCoco-Studios/claude-plugin-marketplace" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
 </header>
 
 <div class="hero">
-  <h1>Claude Plugin Marketplace</h1>
+  <h1>CoderCoco's Claude Code Plugins</h1>
   <p>
     Extend <a href="https://claude.ai/code">Claude Code</a> with community plugins.
     Add this marketplace with one command, then install any plugin instantly.
@@ -56,9 +56,9 @@
 <main>
   <div class="install-box">
     <span class="comment"># 1. Add this marketplace to Claude Code</span><br>
-    /plugin marketplace add CoderCoco/claude-plugin-marketplace<br><br>
+    /plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace<br><br>
     <span class="comment"># 2. Install a plugin</span><br>
-    /plugin install pr-watch@codercoco-custom-plugin-marketplace
+    /plugin install pr-watch@codercoco-plugins
   </div>
 
   <h2>Available Plugins</h2>
@@ -66,8 +66,8 @@
 </main>
 
 <footer>
-  Claude Plugin Marketplace — open source on
-  <a href="https://github.com/CoderCoco/claude-plugin-marketplace">GitHub</a>
+  CoderCoco's Claude Code Plugins — open source on
+  <a href="https://github.com/CoderCoco-Studios/claude-plugin-marketplace">GitHub</a>
 </footer>
 
 <script>
@@ -94,7 +94,7 @@
         The plugin catalog loads only when this page is served over HTTP.
         Preview it locally with a static server from the repo root, e.g.
         <code>python3 -m http.server</code> or <code>bunx serve .</code>, or browse
-        <a href="https://github.com/CoderCoco/claude-plugin-marketplace/blob/main/.claude-plugin/marketplace.json">marketplace.json on GitHub</a>.
+        <a href="https://github.com/CoderCoco-Studios/claude-plugin-marketplace/blob/main/.claude-plugin/marketplace.json">marketplace.json on GitHub</a>.
       </p>`;
   }
 
@@ -122,7 +122,7 @@
       list.innerHTML = '<p style="color:#9ca3af">No plugins yet.</p>';
       return;
     }
-    const marketplaceName = esc(data.name ?? "codercoco-custom-plugin-marketplace");
+    const marketplaceName = esc(data.name ?? "codercoco-plugins");
     list.innerHTML = data.plugins.map(p => `
       <div class="card">
         <div class="card-name">${esc(p.name)}</div>

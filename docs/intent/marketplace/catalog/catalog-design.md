@@ -19,7 +19,7 @@ The rules shared with CI (layout, manifest fields, catalog entry convention, ver
 
 ## Catalog file (.claude-plugin/marketplace.json)
 
-Top level (marketplace.json:1-7): `name` `codercoco-custom-plugin-marketplace` (the suffix users type after `@` in `/plugin install`), `description`, `owner: { name: "CoderCoco" }`, and `plugins`. There is no `$schema` key (MKT-CAT-001).
+Top level (marketplace.json:1-7): `name` `codercoco-plugins` (the suffix users type after `@` in `/plugin install`), `description`, `owner: { name: "CoderCoco" }`, and `plugins`. There is no `$schema` key (MKT-CAT-001).
 
 Each entry (marketplace.json:8-61), in this key order (MKT-CAT-003, MKT-CAT-004):
 
@@ -46,7 +46,7 @@ The top-level `description` reads "A community marketplace of Claude Code plugin
 ┌──────────────────────────────────────────┐
 │ 🧩 Claude Plugin Marketplace   GitHub ↗  │ ← header (43-46)
 ├──────────────────────────────────────────┤
-│        Claude Plugin Marketplace         │ ← hero, links claude.ai/code (48-54)
+│     CoderCoco's Claude Code Plugins      │ ← hero, links claude.ai/code (48-54)
 ├──────────────────────────────────────────┤
 │ # 1. Add this marketplace…               │ ← static install box (57-62)
 │ /plugin marketplace add CoderCoco/…      │
@@ -71,7 +71,7 @@ The top-level `description` reads "A community marketplace of Claude Code plugin
 2. `fetch(".claude-plugin/marketplace.json")` resolves relative to the page (74, MKT-CAT-009). A non-2xx response throws `HTTP <status>` (76).
 3. `render(data)` (119-137):
    - Missing or empty `plugins` shows `No plugins yet.` (121-123, MKT-CAT-013).
-   - The marketplace name is `data.name`, or the hard-coded fallback `codercoco-custom-plugin-marketplace` (125, MKT-CAT-015).
+   - The marketplace name is `data.name`, or the hard-coded fallback `codercoco-plugins` (125, MKT-CAT-015).
    - Each card shows name (128), description (129), install command (130), license if present (132), and keyword tags (133) (MKT-CAT-014). The card shows no version (catalog entries carry none, MKT-CAT-007) and no category.
 4. Any rejection, whether from the fetch, the JSON parse, or `render` itself, reaches one `.catch` (80-88). Under `file:` the page calls `showLocalNotice()` (90-99, MKT-CAT-012). Otherwise it calls `showError(err)` (101-108, MKT-CAT-011).
 

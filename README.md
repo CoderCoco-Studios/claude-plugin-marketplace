@@ -20,15 +20,15 @@ Each plugin has its own README with details. The version column mirrors each plu
 Add the marketplace once:
 
 ```shell
-/plugin marketplace add CoderCoco/claude-plugin-marketplace
+/plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace
 ```
 
 Then install any plugin from it:
 
 ```shell
-/plugin install pr-watch@codercoco-custom-plugin-marketplace
-/plugin install model-skills@codercoco-custom-plugin-marketplace
-/plugin install issue-template-gate@codercoco-custom-plugin-marketplace
+/plugin install pr-watch@codercoco-plugins
+/plugin install model-skills@codercoco-plugins
+/plugin install issue-template-gate@codercoco-plugins
 ```
 
 `pr-watch` and `issue-template-gate` run TypeScript with [Bun](https://bun.sh), so `bun` must be on your `PATH`.

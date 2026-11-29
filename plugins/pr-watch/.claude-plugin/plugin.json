@@ -1,10 +1,10 @@
 {
   "name": "pr-watch",
   "description": "Open a pull request with a Conventional Commits title and stream its comments, reviews, check results, and merge/close events into the session via a Bun/TS watcher run under the Monitor tool.",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": {
     "name": "CoderCoco"
   },
   "license": "MIT",
-  "repository": "https://github.com/CoderCoco/claude-plugin-marketplace"
+  "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace"
 }
