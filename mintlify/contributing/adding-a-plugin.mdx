@@ -1,0 +1,50 @@
+---
+title: "Adding a plugin"
+description: "Repository layout and the steps to add or update a plugin in the marketplace."
+---
+
+## Repository layout
+
+```
+.claude-plugin/marketplace.json        catalog: one entry per plugin (the marketplace entry point)
+index.html                             GitHub Pages UI; fetches marketplace.json at runtime
+.github/
+  workflows/ci.yml                     CI: plugin tests, validation, version gate
+  scripts/validate.ts                  structural validation of catalog + plugins
+  scripts/version-gate.ts              requires a version bump for every changed plugin
+  scripts/*.test.ts                    tests for the two scripts above
+plugins/<plugin-name>/
+  .claude-plugin/plugin.json           plugin manifest (name, description, version, author, license)
+  README.md                            plugin documentation
+  skills/<skill-name>/SKILL.md         skills (invoked as /<skill-name>)
+  agents/<agent-name>.md               subagent definitions (optional)
+  references/                          reference docs that skills read at runtime (optional)
+  hooks/hooks.json                     hook registrations (optional)
+  scripts/ or src/                     Bun/TypeScript code used by skills or hooks (optional)
+  tests/ or *.test.ts next to code     bun:test tests (optional)
+```
+
+Not every plugin uses every directory: `model-skills` is skills + references only; `pr-watch` has `hooks/` and `scripts/` with colocated tests; `issue-template-gate` has `hooks/`, `src/`, and `tests/`.
+
+## Adding a plugin
+
+<Steps>
+  <Step title="Create the manifest">
+    Create `plugins/<plugin-name>/.claude-plugin/plugin.json` with `name` (must equal the directory name), `description`, `version` (semver), `author`, and `license`.
+  </Step>
+  <Step title="Add skills">
+    Add skills as `plugins/<plugin-name>/skills/<skill-name>/SKILL.md`, each with YAML frontmatter containing a non-empty `description`. Agents in `agents/*.md` need the same.
+  </Step>
+  <Step title="Register the plugin">
+    Register the plugin in [`.claude-plugin/marketplace.json`](https://github.com/CoderCoco-Studios/claude-plugin-marketplace/blob/main/.claude-plugin/marketplace.json). Entries use this key order: `name`, `source` (`./plugins/<plugin-name>`), `description`, `author`, `license`, `repository`, `keywords`, `category`. Keep `description` aligned with the plugin's `plugin.json`.
+  </Step>
+  <Step title="Open a pull request">
+    Open a pull request.
+  </Step>
+</Steps>
+
+<Warning>
+**Version bump rule:** any change under `plugins/<plugin-name>/` must bump `version` in that plugin's `plugin.json` (patch for fixes and docs, minor for new behaviour). CI enforces this on pull requests. The version is not duplicated in `marketplace.json`.
+</Warning>
+
+See [Checks and CI](/contributing/checks) for what runs before a pull request merges.

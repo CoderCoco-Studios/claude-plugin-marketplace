@@ -1,0 +1,8 @@
+{
+  "name": "claude-plugin-marketplace",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "docs:preview": "node bin/mint-preview.mjs"
+  }
+}

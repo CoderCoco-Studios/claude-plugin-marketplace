@@ -1,0 +1,24 @@
+---
+title: "Installation"
+description: "Add the CoderCoco marketplace to Claude Code and install its plugins."
+---
+
+Add the marketplace once:
+
+```shell
+/plugin marketplace add CoderCoco-Studios/claude-plugin-marketplace
+```
+
+Then install any plugin from it:
+
+```shell
+/plugin install pr-watch@codercoco-plugins
+/plugin install model-skills@codercoco-plugins
+/plugin install issue-template-gate@codercoco-plugins
+```
+
+<Note>
+`pr-watch` and `issue-template-gate` run TypeScript with [Bun](https://bun.sh), so `bun` must be on your `PATH`.
+</Note>
+
+See the [Claude Code plugin docs](https://code.claude.com/docs) for the full plugin reference.

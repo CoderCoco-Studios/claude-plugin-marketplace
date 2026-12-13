@@ -12,7 +12,7 @@ GitHub Pages site (`index.html`) that renders the catalog in a browser.
 | [`model-skills`](plugins/model-skills) | Picks the model (`determine-model`) and reasoning-effort level (`determine-effort`) for delegated Claude work — Agent tool, Workflow `agent()`, wmux `fanout_start`, `claude` CLI — and gives the exact snippet to apply it. | 0.1.1 |
 | [`issue-template-gate`](plugins/issue-template-gate) | Blocks GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a `/file-issue` skill for filling templates in. | 0.4.1 |
 
-Each plugin has its own README with details. The version column mirrors each plugin's
+Each plugin has its own README with details, also published as a page on the [docs site](https://coder-coco.mintlify.app/plugins/). The version column mirrors each plugin's
 `.claude-plugin/plugin.json`, which is the source of truth.
 
 ## Installing
@@ -33,11 +33,39 @@ Then install any plugin from it:
 
 `pr-watch` and `issue-template-gate` run TypeScript with [Bun](https://bun.sh), so `bun` must be on your `PATH`.
 
+## Documentation
+
+User docs live in [`mintlify/`](mintlify) as Mintlify MDX and are published at
+<https://coder-coco.mintlify.app/plugins/> as the "Claude plugins" product of the CoderCoco Studios docs site.
+`mintlify/docs.json` holds navigation only; the parent site
+([`codercoco-studios/docs`](https://github.com/codercoco-studios/docs)) supplies theme and branding, and
+`.github/workflows/notify-docs.yml` tells it to rebuild when `mintlify/` changes on `main`.
+
+Pages: [Installation](https://coder-coco.mintlify.app/plugins/installation),
+[pr-watch](https://coder-coco.mintlify.app/plugins/plugins/pr-watch),
+[model-skills](https://coder-coco.mintlify.app/plugins/plugins/model-skills),
+[issue-template-gate](https://coder-coco.mintlify.app/plugins/plugins/issue-template-gate),
+[Adding a plugin](https://coder-coco.mintlify.app/plugins/contributing/adding-a-plugin),
+[Checks and CI](https://coder-coco.mintlify.app/plugins/contributing/checks).
+
+Preview locally (needs Node.js; plain `mint dev` inside `mintlify/` fails because the navigation-only
+`docs.json` has no `theme` or `name`):
+
+```shell
+npm run docs:preview            # or: node bin/mint-preview.mjs [--port 3333]
+```
+
+Before committing docs changes, run `npx mint broken-links` from `mintlify/`.
+
+The GitHub Pages catalog (`index.html`) is the legacy site and still works for now.
+
 ## Repository layout
 
 ```
 .claude-plugin/marketplace.json        catalog: one entry per plugin (the marketplace entry point)
 index.html                             GitHub Pages UI; fetches marketplace.json at runtime
+mintlify/                              user docs (MDX) for coder-coco.mintlify.app/plugins
+bin/mint-preview.mjs                   local preview of mintlify/ (npm run docs:preview)
 .github/
   workflows/ci.yml                     CI: plugin tests, validation, version gate
   scripts/validate.ts                  structural validation of catalog + plugins

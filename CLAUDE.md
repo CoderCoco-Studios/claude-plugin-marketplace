@@ -35,6 +35,10 @@ plugins/<plugin-name>/
 
 **Version bump required on every change:** Any modification under `plugins/<plugin-name>/` must be accompanied by a patch or minor version bump in `plugins/<plugin-name>/.claude-plugin/plugin.json`. CI enforces this on pull requests. The version does not need to be duplicated in `marketplace.json`.
 
+## User docs (Mintlify)
+
+User docs for the CoderCoco Studios site (https://coder-coco.mintlify.app/plugins/) live in `mintlify/` as MDX pages with `title` and `description` frontmatter. Keep `mintlify/docs.json` limited to `$schema` and `navigation` (the parent `codercoco-studios/docs` site owns theme, colors and branding). Write internal links root-relative (`/installation`), and link repo files with full GitHub URLs. When a plugin README changes, update its page under `mintlify/plugins/` to match. Preview with `npm run docs:preview` (`node bin/mint-preview.mjs`), not plain `mint dev`, which fails without `theme` and `name`. Run `npx mint broken-links` from `mintlify/` before committing.
+
 ## Testing and CI
 
 Run before pushing (all need Bun):
