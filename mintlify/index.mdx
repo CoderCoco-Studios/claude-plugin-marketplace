@@ -1,0 +1,25 @@
+---
+title: "Claude plugins"
+description: "A marketplace of Claude Code plugins maintained by CoderCoco."
+---
+
+A marketplace of [Claude Code](https://claude.ai/code) plugins maintained by CoderCoco. The catalog lives in [`.claude-plugin/marketplace.json`](https://github.com/CoderCoco-Studios/claude-plugin-marketplace/blob/main/.claude-plugin/marketplace.json), and the same repo is served as a GitHub Pages site (`index.html`) that renders the catalog in a browser.
+
+## Plugins
+
+| Plugin | What it does |
+| --- | --- |
+| [`pr-watch`](/plugins/pr-watch) | Opens a pull request with a Conventional Commits title (`/pr-open`), streams its comments, reviews, check results, and merge/close events into the session (`/pr-watch`) via a Bun/TS watcher run under the Monitor tool, and waits on its CI (`/pr-wait`), catching merge conflicts, checks that never start, and stale heads; a PostToolUse hook reminds Claude to use it. |
+| [`model-skills`](/plugins/model-skills) | Picks the model (`determine-model`) and reasoning-effort level (`determine-effort`) for delegated Claude work — Agent tool, Workflow `agent()`, wmux `fanout_start`, `claude` CLI — and gives the exact snippet to apply it. |
+| [`issue-template-gate`](/plugins/issue-template-gate) | Blocks GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a `/file-issue` skill for filling templates in. |
+
+Each plugin's `.claude-plugin/plugin.json` holds its current version.
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/installation">
+    Add the marketplace and install plugins.
+  </Card>
+  <Card title="Adding a plugin" icon="plus" href="/contributing/adding-a-plugin">
+    Repository layout and how to register a new plugin.
+  </Card>
+</CardGroup>

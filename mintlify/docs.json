@@ -1,0 +1,21 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Docs",
+        "groups": [
+          { "group": "Get started", "pages": ["index", "installation"] },
+          {
+            "group": "Plugins",
+            "pages": ["plugins/pr-watch", "plugins/model-skills", "plugins/issue-template-gate"]
+          },
+          {
+            "group": "Contributing",
+            "pages": ["contributing/adding-a-plugin", "contributing/checks"]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+---
+title: "Checks and CI"
+description: "Run the marketplace's tests and validation locally, and what CI checks on every pull request."
+---
+
+## Running checks locally
+
+Requires [Bun](https://bun.sh).
+
+```shell
+# Tests for a plugin that has them
+(cd plugins/pr-watch && bun test)
+(cd plugins/issue-template-gate && bun test)
+
+# Validate the catalog and every plugin (exits 1 and lists every problem)
+bun .github/scripts/validate.ts
+
+# Tests for the CI scripts (the ./ is needed: bun skips dot-directories otherwise)
+bun test ./.github/scripts
+
+# Version gate against main, including uncommitted and untracked changes
+git fetch origin main
+bun .github/scripts/version-gate.ts origin/main --working-tree
+```
+
+## What CI checks
+
+[`.github/workflows/ci.yml`](https://github.com/CoderCoco-Studios/claude-plugin-marketplace/blob/main/.github/workflows/ci.yml) runs on every pull request and on pushes to `main`:
+
+| Job | What it does |
+| --- | --- |
+| `test` | Finds every plugin containing `*.test.ts` files (outside `node_modules`) and runs `bun test` in that plugin's directory. Fails if any plugin's tests fail. |
+| `validate` | Runs `bun .github/scripts/validate.ts`: `marketplace.json` and every `plugin.json` parse; `plugin.json` has `name`, `description`, `version` (semver), `author`, `license`; every catalog `source` exists; every `plugins/*` directory is in the catalog; catalog name, `plugin.json` name, and directory name match; every `skills/*/SKILL.md` and `agents/*.md` has frontmatter with a non-empty `description`; `hooks/hooks.json` is valid JSON when present. Also runs the scripts' own tests. |
+| `version-gate` | Pull requests only. For each plugin with changes relative to the PR base, requires its `plugin.json` version to be semver-greater than on the base. New and deleted plugins pass. |
