@@ -11,6 +11,7 @@ GitHub Pages site (`index.html`) that renders the catalog in a browser.
 | [`pr-watch`](plugins/pr-watch) | Opens a pull request with a Conventional Commits title (`/pr-open`), streams its comments, reviews, check results, and merge/close events into the session (`/pr-watch`) via a Bun/TS watcher run under the Monitor tool, and waits on its CI (`/pr-wait`), catching merge conflicts, checks that never start, and stale heads; a PostToolUse hook reminds Claude to use it. | 0.3.0 |
 | [`model-skills`](plugins/model-skills) | Picks the model (`determine-model`) and reasoning-effort level (`determine-effort`) for delegated Claude work — Agent tool, Workflow `agent()`, wmux `fanout_start`, `claude` CLI — and gives the exact snippet to apply it. | 0.1.1 |
 | [`issue-template-gate`](plugins/issue-template-gate) | Blocks GitHub issue creation until Claude has read every issue template of the target repo this session. Bun/TS hooks that fail closed, a user-only one-use override, and a `/file-issue` skill for filling templates in. | 0.4.1 |
+| [`md-diff`](plugins/md-diff) | A mod that shows how a Markdown file changed between two commits, inline: deletions struck through in red, additions in green. `/mddiff`, and an `md_diff` tool Claude can open it with. | 0.1.0 |
 
 Each plugin has its own README with details. The version column mirrors each plugin's
 `.claude-plugin/plugin.json`, which is the source of truth.
@@ -29,6 +30,7 @@ Then install any plugin from it:
 /plugin install pr-watch@codercoco-plugins
 /plugin install model-skills@codercoco-plugins
 /plugin install issue-template-gate@codercoco-plugins
+/plugin install md-diff@codercoco-plugins
 ```
 
 `pr-watch` and `issue-template-gate` run TypeScript with [Bun](https://bun.sh), so `bun` must be on your `PATH`.
@@ -55,7 +57,8 @@ plugins/<plugin-name>/
 ```
 
 Not every plugin uses every directory: `model-skills` is skills + references only; `pr-watch` has
-`hooks/` and `scripts/` with colocated tests; `issue-template-gate` has `hooks/`, `src/`, and `tests/`.
+`hooks/` and `scripts/` with colocated tests; `issue-template-gate` has `hooks/`, `src/`, and `tests/`; `md-diff`
+is a mod with `hooks/`, `types/`, and `tests/` that run with `claude plugin test`.
 
 ## Contributing
 

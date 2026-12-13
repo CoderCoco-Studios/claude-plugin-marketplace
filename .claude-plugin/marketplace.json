@@ -58,6 +58,24 @@
         "guardrails"
       ],
       "category": "productivity"
+    },
+    {
+      "name": "md-diff",
+      "source": "./plugins/md-diff",
+      "description": "Show a Markdown file's changes between two commits inline, suggestion-style: deletions struck through in red, additions in green.",
+      "author": {
+        "name": "CoderCoco"
+      },
+      "license": "MIT",
+      "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace",
+      "keywords": [
+        "markdown",
+        "diff",
+        "git",
+        "review",
+        "mod"
+      ],
+      "category": "development"
     }
   ]
 }

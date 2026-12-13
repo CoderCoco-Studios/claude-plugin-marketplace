@@ -1,0 +1,11 @@
+{
+  "name": "md-diff",
+  "description": "Show a Markdown file's changes between two commits inline, suggestion-style: deletions struck through in red, additions in green.",
+  "version": "0.1.0",
+  "author": {
+    "name": "CoderCoco"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/CoderCoco-Studios/claude-plugin-marketplace",
+  "types": "./types/index.d.ts"
+}
