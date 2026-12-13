@@ -1,6 +1,6 @@
 # High-Level Design: Claude Plugin Marketplace
 
-A marketplace of Claude Code plugins (`pr-watch`, `model-skills`, `issue-template-gate`), also served as a GitHub Pages site.
+A marketplace of Claude Code plugins (`pr-watch`, `model-skills`, `issue-template-gate`, `md-diff`), also served as a GitHub Pages site.
 
 ## Problem
 
@@ -36,6 +36,7 @@ A marketplace of Claude Code plugins (`pr-watch`, `model-skills`, `issue-templat
 - [pr-watch](intent/pr-watch/pr-watch-design.md) — plugin
 - [model-skills](intent/model-skills/model-skills-design.md) — plugin
 - [issue-template-gate](intent/issue-template-gate/issue-template-gate-design.md) — plugin
+- [md-diff](intent/md-diff/md-diff-design.md) — plugin
 
 ## Key Design Decisions
 

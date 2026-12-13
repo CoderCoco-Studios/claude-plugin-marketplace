@@ -25,14 +25,14 @@ Each entry (marketplace.json:8-61), in this key order (MKT-CAT-003, MKT-CAT-004)
 
 | Key | Shape | Current values |
 |-----|-------|----------------|
-| `name` | string, equal to the plugin directory and `plugin.json` name | `pr-watch`, `model-skills`, `issue-template-gate` |
+| `name` | string, equal to the plugin directory and `plugin.json` name | `pr-watch`, `model-skills`, `issue-template-gate`, `md-diff` |
 | `source` | `./plugins/<name>` (MKT-CAT-005) | marketplace.json:10, 28, 46 |
 | `description` | same text as `plugin.json` `description` (MKT-CAT-006) | identical for all three entries at present |
 | `author` | `{ name }` | `CoderCoco` |
 | `license` | SPDX id | `MIT` |
 | `repository` | URL | the repo URL, same for all entries |
 | `keywords` | string array | five per entry |
-| `category` | string | `development` (pr-watch), `productivity` (model-skills, issue-template-gate) |
+| `category` | string | `development` (pr-watch, md-diff), `productivity` (model-skills, issue-template-gate) |
 
 There is one entry per plugin directory (MKT-CAT-002) and no `version` key (MKT-CAT-007). CI enforces the structural parts: that every directory is listed, unique names, and the `source` and name consistency (MKT-CI-019..022). Key order, the extra keys (`repository`, `keywords`, `category`), and description alignment hold today but are not yet checked. They are documented rules, so each is owed a CI check (MKT-CI-042, MKT-CI-043; see [../ci/ci-design.md](../ci/ci-design.md)).
 

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A marketplace of Claude Code plugins (`pr-watch`, `model-skills`, `issue-template-gate`), also served as a GitHub Pages site. There is no build step. Most of the repo is content (JSON manifests, Markdown skills/agents/references, a static `index.html`), but some plugins ship Bun/TypeScript code — hook handlers or scripts that skills run — with their own `bun:test` tests. CI scripts under `.github/scripts/` are also Bun/TypeScript.
+A marketplace of Claude Code plugins (`pr-watch`, `model-skills`, `issue-template-gate`, `md-diff`), also served as a GitHub Pages site. There is no build step. Most of the repo is content (JSON manifests, Markdown skills/agents/references, a static `index.html`), but some plugins ship Bun/TypeScript code — hook handlers or scripts that skills run — with their own `bun:test` tests. CI scripts under `.github/scripts/` are also Bun/TypeScript.
 
 ## Repository layout
 

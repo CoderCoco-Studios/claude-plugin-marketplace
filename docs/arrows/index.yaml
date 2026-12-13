@@ -1,5 +1,5 @@
 schema_version: 2
-last_updated: 2026-11-29
+last_updated: 2026-12-13
 
 taxonomy:
   marketplace:
@@ -167,4 +167,16 @@ arrows:
     blockedBy: []
     detail: issue-template-gate/state-guard.md
     next: "Add @spec annotations to older tests"
+    drift: null
+
+  md-diff:
+    status: MAPPED
+    parent: null
+    sampled: 2026-12-13
+    audited: null
+    audited_sha: null
+    blocks: []
+    blockedBy: []
+    detail: md-diff.md
+    next: "Audit against a live pane; consider a CI job for the engine tests"
     drift: null
